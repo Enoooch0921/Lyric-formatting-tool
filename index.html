@@ -423,13 +423,13 @@
             <div class="ppt-import-header">
                 <div>
                     <h2 id="pptImportTitle" class="ppt-import-title">匯入歌詞檔案</h2>
-                    <p class="ppt-import-helper">拖入 PPT、PPTX 或 Word DOCX，辨識歌曲並整理段落，再選擇要匯入哪一首。</p>
+                    <p class="ppt-import-helper">拖入 PPT、PPTX、Word DOCX，或 TXT、MD、LRC、SRT、VTT 文字檔，辨識歌曲並整理段落，再選擇要匯入哪一首。</p>
                 </div>
                 <span class="privacy-note">🔒 僅在瀏覽器內解析</span>
             </div>
             <label id="pptDropZone" class="ppt-drop-zone" for="pptInput">
-                <span id="pptDropText">將 PPT／PPTX／DOCX 拖到這裡，或點擊選擇檔案（最多 50 MB）</span>
-                <input id="pptInput" type="file" aria-label="選擇 PPT、PPTX 或 DOCX 歌詞檔案" accept=".ppt,.pptx,.docx,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+                <span id="pptDropText">將歌詞檔拖到這裡，或點擊選擇檔案（文件最多 50 MB；文字檔最多 4 MB）</span>
+                <input id="pptInput" type="file" aria-label="選擇 PPT、PPTX、DOCX、TXT、MD、LRC、SRT 或 VTT 歌詞檔案" accept=".txt,.text,.md,.markdown,.lrc,.srt,.vtt,.ppt,.pptx,.docx,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
             </label>
             <div id="pptStatus" class="ppt-status" role="status" aria-live="polite"></div>
             <p id="fileWarnings" class="ppt-import-helper" hidden></p>
@@ -509,12 +509,14 @@
     <script src="ppt-importer.js"></script>
     <script src="lyric-formatter.js"></script>
     <script src="docx-importer.js"></script>
+    <script src="text-importer.js"></script>
     <script src="slide-sections.js?v=20261011-2"></script>
     <script>
         const inputHistory = [];
         let detectedSongs = [];
         let isFileParsing = false;
         let originalDocumentText = '';
+        let originalDocumentSource = 'Word';
 
         const pptInput = document.getElementById('pptInput');
         const pptDropZone = document.getElementById('pptDropZone');
@@ -664,6 +666,7 @@
                 let source;
                 if (/\.docx$/i.test(file.name)) {
                     const document = await DocxLyricImporter.parseDocxFile(file);
+                    originalDocumentSource = 'Word';
                     originalDocumentText = document.paragraphs.map(paragraph => paragraph.lines.join('\n')).join('\n').trim();
                     detectedSongs = DocxLyricImporter.detectSongs(document.paragraphs).map(song => ({
                         ...song,
@@ -686,8 +689,16 @@
                     source = `${slides.length} 張文字投影片`;
                     fileWarnings.textContent = '已排除母片、備註與頁碼欄位。分歌與段落名稱為自動判斷，匯入後請核對；圖片歌詞目前不支援。';
                     fileWarnings.hidden = false;
+                } else if (/\.(txt|text|md|markdown|lrc|srt|vtt)$/i.test(file.name)) {
+                    const document = await TextLyricImporter.parseTextFile(file);
+                    originalDocumentText = document.text;
+                    originalDocumentSource = '文字檔';
+                    detectedSongs = document.songs;
+                    source = '文字檔';
+                    fileWarnings.textContent = ['請核對歌名與分段。可保留 Verse1、Chorus 等標記；沒有標記時依空白分節，分歌不符時可匯入整份原文。', ...document.warnings].join(' ');
+                    fileWarnings.hidden = false;
                 } else {
-                    throw new Error('請選擇 .ppt、.pptx 或 .docx 檔案。舊版 .doc 請先另存為 DOCX。');
+                    throw new Error('請選擇 PPT、PPTX、DOCX、TXT、MD、LRC、SRT 或 VTT 檔案。舊版 DOC、RTF 請先另存為 DOCX 或純文字 TXT。');
                 }
                 if (!detectedSongs.length) throw new Error('找不到可匯入的歌詞。');
                 renderSongChoices();
@@ -702,7 +713,7 @@
                 pptDropZone.classList.remove('is-loading');
                 pptDropZone.removeAttribute('aria-busy');
                 pptInput.disabled = false;
-                pptDropText.textContent = `已選擇：${file.name}（可再拖入另一份 PPT／PPTX／DOCX）`;
+                pptDropText.textContent = `已選擇：${file.name}（可再拖入另一份歌詞檔案）`;
             }
         }
 
@@ -728,7 +739,7 @@
         }
 
         function importOriginalDocument() {
-            if (originalDocumentText) importLyrics(originalDocumentText, '已匯入整份 Word 原文，保留歌名與原始分節，可直接修改。');
+            if (originalDocumentText) importLyrics(originalDocumentText, `已匯入整份${originalDocumentSource}文字，保留歌名與分節，可直接修改。`);
         }
 
         pptInput.addEventListener('change', event => {

@@ -8,6 +8,7 @@
 - 自訂行寬並自動排版。
 - 拖入 PPT／PPTX 後自動辨識多首歌曲、合併重複歌詞投影片，並選擇要匯入的歌曲。
 - 拖入 Word DOCX，依歌名、空白分節與標題格式辨識歌曲；可選歌、匯入全部或保留整份原文。
+- 拖入 TXT／TEXT、Markdown（MD／MARKDOWN）、LRC 歌詞與 SRT／VTT 字幕檔；保留文字分段，移除時間碼。
 - 辨識 `V1`～`V8`、`Verse 1`～`Verse 8`、`[1]`～`[8]`、`Chorus`、`Bridge`、`Pre Chorus` 等段落標籤。
 - 將常見錯字 `Pro Chorus` 修正為 `[prechorus]`。
 - 保守地移除明確的中文或英文翻譯行；中英混合與無法判定的內容會保留。
@@ -36,7 +37,18 @@ DOCX 已有 `Verse`、`Chorus`、`Pre Chorus` 等標籤時會保留其意義；�
 
 DOCX 目前不做圖片 OCR，也不讀取文字方塊、頁首頁尾與註解。表格依列與儲存格順序讀取，雙欄或雙語文件請核對順序。圖片與文字方塊會提示可能有遺漏。舊版 `.doc`、密碼保護的文件，請先在 Word 解除保護並另存為 `.docx`。
 
-PPT、PPTX 與 DOCX 都在瀏覽器本機解析，不會上傳檔案。解壓縮使用 [fflate](https://github.com/101arrowz/fflate) 0.8.2（MIT License），舊版 PPT 容器使用 [SheetJS CFB](https://github.com/SheetJS/js-cfb) 1.2.2（Apache-2.0，授權見 `vendor/cfb-LICENSE.txt`）。程式均隨網站提供，不依賴外部 CDN；DOCX XML 使用瀏覽器內建解析器。
+### TXT 與其他文字格式匯入
+
+相同上傳區支援最多 **4 MB** 的 `.txt`、`.text`、`.md`、`.markdown`、`.lrc`、`.srt`、`.vtt`，也可點擊選檔。支援 UTF-8（含或不含 BOM）與含 BOM 的 UTF-16 LE／BE；非 UTF-8 檔案會嘗試 Big5 並提示核對，其他編碼請先另存為 UTF-8。
+
+- **TXT／TEXT**：保留換行及空白分節，辨識 `Verse1`、`Verse 2`、`Chorus` 等標記。多首歌可使用「歌名 → 空白行 → 段落標記及歌詞」，歌曲之間至少留兩個空白行。每首可單獨匯入，也可匯入全部或整份原文。
+- **Markdown**：讀取文字，移除 ATX 標題的 `#`、整行粗體標記與程式碼框圍欄（保留框內文字）。標題如 `# 歌名` 可分歌，`## Verse1`／`## Chorus` 可分段；不渲染 HTML，不完整解析表格、連結或其他 Markdown 語法。
+- **LRC**：使用 `[ti:歌名]` 作為歌名，移除時間碼、逐字時間碼與常見資訊欄。保留原始文字順序，多個時間碼共用同一行歌詞時只讀取一次。
+- **SRT／VTT**：移除字幕序號、時間碼與常見樣式標籤，VTT 的標頭、NOTE、STYLE、REGION 區塊不作為歌詞。保留字幕原順序與重複句；字幕片段不代表主歌，只有明確段落標記才用於分段，無標記時作為一段匯入。
+
+純文字無法完全判定歌名與段落，請先核對選歌預覽；分歌不正確可按「匯入整份原文」修改。匯入後段落會沿用既有的 `[1]`、`[chorus]` 等排版標記。RTF、舊版 DOC、PDF 與圖片不在本次新增格式內，請先轉成 DOCX 或純文字 TXT；更改副檔名不會轉換格式。
+
+PPT、PPTX、DOCX 與文字檔都在瀏覽器本機解析，不會上傳檔案。解壓縮使用 [fflate](https://github.com/101arrowz/fflate) 0.8.2（MIT License），舊版 PPT 容器使用 [SheetJS CFB](https://github.com/SheetJS/js-cfb) 1.2.2（Apache-2.0，授權見 `vendor/cfb-LICENSE.txt`）。程式均隨網站提供，不依賴外部 CDN；DOCX XML 使用瀏覽器內建解析器。
 
 ## 測試
 
