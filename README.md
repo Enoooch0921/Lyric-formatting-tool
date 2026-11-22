@@ -9,7 +9,7 @@
 - 拖入 PPT／PPTX 後自動辨識多首歌曲、合併重複歌詞投影片，並選擇要匯入的歌曲。
 - 拖入 Word DOCX，依歌名、空白分節與標題格式辨識歌曲；可選歌、匯入全部或保留整份原文。
 - 拖入 TXT／TEXT、Markdown（MD／MARKDOWN）、LRC 歌詞與 SRT／VTT 字幕檔；保留文字分段，移除時間碼。
-- 辨識 `V1`～`V8`、`Verse 1`～`Verse 8`、`[1]`～`[8]`、`Chorus`、`Bridge`、`Pre Chorus` 等段落標籤。
+- 單獨一行的 `Verse` 代表第一段，輸出為 `[1]`。`Verse 2` 和 `Verse Two` 都會辨識為第二段。主歌支援數字 1～8、英文 One～Eight，以及 `V1`～`V8`、`[1]`～`[8]`。也支援 `Chorus`、`Bridge`、`Pre Chorus` 等段落標籤。
 - 將常見錯字 `Pro Chorus` 修正為 `[prechorus]`。
 - 保守地移除明確的中文或英文翻譯行；中英混合與無法判定的內容會保留。
 - 可移除每個段落或文字區塊中的雙數內容行，並可復原最近的操作。

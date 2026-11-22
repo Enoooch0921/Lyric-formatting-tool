@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const fflate = require('../vendor/fflate-0.8.2.min.js');
+const { consolidateSlides } = require('../slide-sections.js');
 const {
     parsePptxBytes,
     detectSongs,
@@ -80,6 +81,20 @@ test('turns a frequently repeated slide into one chorus and removes contained co
     assert.deepEqual(result.sections.map(section => section.label), ['[1]', '[chorus]']);
     assert.deepEqual(result.sections[0].lines, verse);
     assert.deepEqual(result.sections[1].lines, chorus);
+});
+
+test('keeps Verse heading slides with their lyrics across a background change', () => {
+    const songs = detectSongs([
+        makeSlide(1, ['Verse'], null, 'a'),
+        makeSlide(2, ['第一段歌詞'], null, 'a'),
+        makeSlide(3, ['Verse Two', '第二段歌詞'], null, 'b'),
+        makeSlide(4, ['第二段最後一行'], null, 'b')
+    ]);
+    assert.equal(songs.length, 1);
+    assert.equal(songs[0].title, '');
+    const result = consolidateSlides(songs[0].contentSlides, { pagesPerSection: 1 });
+    assert.equal(result.mode, 'explicit');
+    assert.equal(result.text, '[1]\n第一段歌詞\n\n[2]\n第二段歌詞\n第二段最後一行');
 });
 
 test('groups repeated adjacent slide pairs and merges repeated ending lines', () => {

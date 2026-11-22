@@ -79,6 +79,15 @@ test('merges only complete repeated stanzas, preserves variants and stays conser
     assert.deepEqual(result.sections[2].lines, ['重複段甲', '不同結尾']);
 });
 
+test('keeps Word headings Verse and Verse Two as stanzas of one song', () => {
+    const heading = '<w:pStyle w:val="Heading2"/>';
+    const result = songs([p('Verse', heading), p(), p('第一行'), p('第二行'),
+        p('Verse Two', heading), p(), p('第三行'), p('第四行')].join(''));
+    assert.equal(result.length, 1);
+    assert.equal(result[0].title, '');
+    assert.equal(consolidateSong(result[0].paragraphs).text, '[1]\n第一行\n第二行\n\n[2]\n第三行\n第四行');
+});
+
 test('merges explicit repeated choruses without discarding differently labeled identical lyrics', () => {
     const result = sections([p('Verse 1'), p('共同歌詞'), p('Chorus'), p('共同歌詞'), p('Chorus'), p('共同歌詞')].join(''));
     assert.deepEqual(result.sections.map(section => section.label), ['[1]', '[chorus]']);

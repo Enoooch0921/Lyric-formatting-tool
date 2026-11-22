@@ -65,6 +65,19 @@ test('maps Pro Chorus typo variants to prechorus', () => {
     assert.equal(formatLyricsText('Pro Chorus\n祢真偉大', 13), '[prechorus]\n祢真偉大');
 });
 
+test('formats Verse and Verse Two as EasySlides sections and preserves inline lyrics', () => {
+    assert.equal(formatLyricsText('Verse\n第一段\nChorus\n副歌\nVerse Two\n第二段', 12),
+        '[1]\n第一段\n\n[chorus]\n副歌\n\n[2]\n第二段');
+    for (const heading of ['[Verse] 第一段', 'ＶＥＲＳＥ：第一段', 'Verse One: 第一段']) {
+        assert.deepEqual(parseSectionLine(heading), { label: '[1]', content: '第一段' });
+    }
+    assert.deepEqual(parseSectionLine('[VERSE TWO]第二段'), { label: '[2]', content: '第二段' });
+    assert.deepEqual(parseSectionLine('Verse Eight'), { label: '[8]', content: '' });
+    for (const lyric of ['Verse by verse', 'Verses of love', 'Verse Nine', 'Verse twofold']) {
+        assert.equal(parseSectionLine(lyric), null);
+    }
+});
+
 test('classifies language conservatively', () => {
     assert.equal(classifyLyricLine('單單仰望祢'), 'chinese');
     assert.equal(classifyLyricLine('I worship You'), 'english');

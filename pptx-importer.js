@@ -273,6 +273,13 @@
         return parsePptxBytes(await file.arrayBuffer());
     }
 
+    function openingVerseNumber(slide) {
+        const formatter = root.LyricFormatter || require('./lyric-formatter.js');
+        const section = formatter.parseSectionLine(slide.lines[0] || '');
+        const verse = section && /^\[([1-8])\]$/.exec(section.label);
+        return verse ? Number(verse[1]) : 0;
+    }
+
     function splitByBackground(slides) {
         const runs = [];
         slides.forEach(slide => {
@@ -291,12 +298,23 @@
             && usefulRuns.length === runs.length
             && runs.every(run => run.slides.length >= 2);
 
-        return canUseRuns ? runs.map(run => run.slides) : [slides];
+        if (!canUseRuns) return [slides];
+        const groups = [];
+        for (const run of runs) {
+            const previous = groups.at(-1);
+            if (previous && openingVerseNumber(run.slides[0]) > 1) {
+                previous.push(...run.slides);
+            } else {
+                groups.push(run.slides);
+            }
+        }
+        return groups;
     }
 
     function isLikelyTitleSlide(slides, index) {
         const slide = slides[index];
         if (!slide || !slide.lines.length || slide.lines.length > 2 || slide.pageCounter) return false;
+        if (openingVerseNumber(slide)) return false;
 
         const title = normalizeForComparison(slide.lines.join(''));
         if (!title) return false;

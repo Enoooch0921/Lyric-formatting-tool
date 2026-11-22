@@ -7,6 +7,8 @@
 
     root.LyricFormatter = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const verseNumberWords = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+
     function fullWidthToHalfWidth(str) {
         return str.replace(/[\uff01-\uff5e]/g, function (ch) {
             return String.fromCharCode(ch.charCodeAt(0) - 0xfee0);
@@ -39,8 +41,15 @@
         let match = normalized.match(/^\[\s*([1-8])\s*\]\s*(?:[:.]\s*)?(.*)$/);
         if (match) return makeSection(match[1], match[2]);
 
-        match = normalized.match(/^\[?\s*(?:v|verse)\s*([1-8])\s*\]?(?=\s|[:.]|$)\s*(?:[:.]\s*)?(.*)$/i);
-        if (match) return makeSection(match[1], match[2]);
+        match = normalized.match(/^\[?\s*(?:v(?:erse)?\s*([1-8])|verse\s+([a-z]+))(?:\s*\]|(?=\s|[:.]|$))\s*(?:[:.]\s*)?(.*)$/i);
+        if (match) {
+            const number = match[1] || verseNumberWords.indexOf(match[2].toLowerCase()) + 1;
+            if (number) return makeSection(number, match[3]);
+        }
+
+        // An unnumbered Verse denotes verse 1. Require a clear boundary before inline lyrics.
+        match = normalized.match(/^(?:\[\s*verse\s*\]|verse(?=\s*[:.]|$))\s*[:.]?\s*(.*)$/i);
+        if (match) return makeSection(1, match[1]);
 
         match = normalized.match(/^([1-8])\s+(.+)$/);
         if (match) return makeSection(match[1], match[2]);
