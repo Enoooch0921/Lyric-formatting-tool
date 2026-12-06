@@ -4,14 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>教會歌詞排版助手 Pro</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
     <style>
         :root {
             --primary: #4F46E5; /* Indigo 600 */
             --primary-hover: #4338ca;
             --secondary: #64748b; /* Slate 500 */
-            --success: #10b981; /* Emerald 500 */
-            --danger: #ef4444; /* Red 500 */
+            --success: #047857;
+            --danger: #b91c1c;
             --bg-color: #f1f5f9; /* Slate 100 */
             --card-bg: #ffffff;
             --text-main: #1e293b;
@@ -21,6 +23,22 @@
         * {
             box-sizing: border-box;
         }
+
+        :focus-visible {
+            outline: 2px solid var(--primary);
+            outline-offset: 3px;
+        }
+
+        .skip-link {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            z-index: 1;
+            padding: 8px 12px;
+            background: white;
+        }
+
+        .skip-link:not(:focus) { clip-path: inset(50%); }
 
         body {
             font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -53,12 +71,6 @@
             letter-spacing: -0.025em;
         }
 
-        .subtitle {
-            color: var(--secondary);
-            font-size: 1rem;
-            margin-top: 8px;
-        }
-
         /* Cards */
         .card {
             background: var(--card-bg);
@@ -89,14 +101,8 @@
             align-items: center;
         }
 
-        .group-label {
-            font-size: 0.85rem;
-            font-weight: 600;
-            color: var(--secondary);
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            margin-right: 8px;
-        }
+        .format-actions { justify-content: center; }
+        .edit-actions { justify-content: flex-end; }
 
         /* Inputs */
         .input-wrapper {
@@ -116,7 +122,6 @@
             font-weight: bold;
             color: var(--primary);
             text-align: center;
-            outline: none;
         }
 
         /* Buttons */
@@ -127,7 +132,8 @@
             font-size: 0.95rem;
             font-weight: 500;
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: transform 120ms ease-out;
+            touch-action: manipulation;
             display: inline-flex;
             align-items: center;
             gap: 6px;
@@ -157,6 +163,7 @@
             color: var(--text-main);
         }
         .btn-outline:hover { background-color: var(--bg-color); border-color: #cbd5e1; }
+        .btn-outline[aria-pressed="true"] { background: #e0e7ff; border-color: #a5b4fc; color: #3730a3; }
 
         .btn-soft {
             background-color: #e0e7ff; /* Indigo 100 */
@@ -172,10 +179,14 @@
         .btn-danger-ghost:hover { background: #fef2f2; border-color: #fecaca; }
 
         /* Translation Tools Bar */
-        .tools-bar {
-            margin-top: 16px;
-            padding-top: 16px;
+        .secondary-tools {
+            margin-top: 12px;
+            padding-top: 8px;
             border-top: 1px dashed var(--border-color);
+        }
+        .secondary-tools summary { cursor: pointer; font-size: .9rem; color: var(--secondary); padding: 4px 0; }
+        .tools-bar {
+            margin-top: 8px;
             display: flex;
             gap: 12px;
             align-items: center;
@@ -228,7 +239,6 @@
             font-weight: 600;
             text-align: center;
             cursor: pointer;
-            transition: border-color 0.2s ease, background-color 0.2s ease;
         }
 
         .ppt-drop-zone:hover,
@@ -263,64 +273,89 @@
             color: var(--danger);
         }
 
-        .song-choices {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-            gap: 12px;
-            margin-top: 12px;
-        }
+        .song-choices { display: grid; gap: 8px; margin-top: 12px; }
 
         .song-choice {
-            display: flex;
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 8px;
-            padding: 14px;
             border: 1px solid var(--border-color);
-            border-radius: 10px;
+            border-radius: 8px;
             background: #f8fafc;
+            min-width: 0;
         }
 
-        .song-choice-title {
-            font-weight: 700;
+        .song-choice[open] { border-color: #a5b4fc; }
+        .song-summary {
+            cursor: pointer;
+            display: grid;
+            grid-template-columns: 13px minmax(0, 1fr) auto;
+            gap: 10px;
+            align-items: baseline;
+            padding: 12px;
+            list-style: none;
         }
+        .song-summary::-webkit-details-marker { display: none; }
+        .song-summary::before {
+            content: '';
+            width: 7px;
+            height: 7px;
+            align-self: center;
+            border-block-start: 2px solid var(--primary);
+            border-inline-end: 2px solid var(--primary);
+            transform: rotate(45deg);
+            transition: transform 140ms ease-out;
+        }
+        .song-choice[open] > .song-summary::before { transform: rotate(135deg); }
+        .song-choice-title { font-weight: 700; overflow-wrap: anywhere; }
+
+        .song-panel {
+            display: grid;
+            min-width: 0;
+            gap: 12px;
+            padding: 12px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .song-choice[open] > .song-panel { animation: reveal-panel 150ms ease-out; }
+        @keyframes reveal-panel { from { opacity: 0; } to { opacity: 1; } }
 
         .song-choice-meta {
             color: var(--secondary);
             font-size: 0.82rem;
         }
 
-        .song-choice-preview {
-            white-space: pre-line;
-            overflow-wrap: anywhere;
-            font-size: 0.9rem;
-        }
-
-        .song-choice > details, .song-choice > label { width: 100%; min-width: 0; }
-        .song-choice summary { cursor: pointer; font-size: 0.9rem; padding: 4px 0; }
-        .song-choice select {
-            display: block;
-            width: 100%;
-            margin-top: 4px;
-            padding: 8px;
-            border: 1px solid var(--border-color);
+        .song-panel details { min-width: 0; }
+        .song-panel summary { padding-block: 4px; cursor: pointer; }
+        .song-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .song-actions > label { min-width: 0; }
+        .song-actions > button, .song-actions > label, .song-panel select { max-width: 100%; }
+        .song-boundaries { display: grid; gap: 8px; }
+        .song-field { display: grid; gap: 4px; min-width: 0; }
+        .song-field > span { font-weight: 600; }
+        select {
+            padding: 7px 10px;
+            border: 1px solid #cbd5e1;
             border-radius: 6px;
+            color: var(--text-main);
             background: white;
             font: inherit;
         }
         .song-choice textarea {
-            display: block;
-            box-sizing: border-box;
             width: 100%;
-            height: 180px;
-            margin: 8px 0;
-            padding: 10px;
-            border: 1px solid var(--border-color);
+            min-height: 112px;
+            padding: 10px 12px;
+            border: 1px solid #cbd5e1;
             border-radius: 6px;
             resize: vertical;
             background: white;
         }
+        .song-choice .song-edit { min-height: 250px; }
+        .song-choice .ppt-status { margin: 0; min-height: auto; }
         .song-rule-notice { margin: 0; overflow-wrap: anywhere; }
+        .song-rule-notice:empty { display: none; }
+        .source-pages { display: grid; gap: 4px; margin-block: 8px; max-height: 240px; overflow: auto; padding-inline-start: 24px; }
+        .source-pages li { overflow-wrap: anywhere; }
+        .source-pages small { color: var(--secondary); }
+        .reference-box { display: grid; justify-items: start; gap: 6px; }
+        .reference-box label { width: 100%; }
 
         .import-actions {
             display: flex;
@@ -331,16 +366,11 @@
 
         [hidden] { display: none !important; }
 
-        .song-choice button {
-            margin-top: auto;
-        }
-
         /* Editor Area */
         .editor-container {
             display: grid;
             grid-template-columns: 1fr;
             gap: 24px;
-            height: 60vh;
         }
 
         @media (min-width: 768px) {
@@ -350,12 +380,12 @@
         }
 
         .editor-box {
+            min-width: 0;
             display: flex;
             flex-direction: column;
             background: var(--card-bg);
             border-radius: 12px;
             border: 1px solid var(--border-color);
-            overflow: hidden; /* For header rounded corners */
             box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
         }
 
@@ -366,6 +396,8 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 8px;
+            border-radius: 11px 11px 0 0;
         }
 
         .editor-title {
@@ -387,13 +419,11 @@
             color: var(--text-main);
         }
 
-        textarea:focus {
-            outline: none;
-            background-color: #fafafa;
-        }
+        .editor-box textarea { min-height: clamp(180px, 37vh, 520px); resize: vertical; border-radius: 0 0 11px 11px; }
+        .editor-box textarea:focus-visible { outline-offset: -3px; }
 
         textarea::placeholder {
-            color: #94a3b8;
+            color: #64748b;
         }
 
         /* Output specific styles */
@@ -407,25 +437,49 @@
             font-size: 0.85rem;
             padding: 6px 12px;
         }
-        .btn-copy:hover { background-color: #059669; }
+        .btn-copy:hover { background-color: #065f46; }
+        .copy-feedback { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+        .copy-status { font-size: .82rem; color: var(--secondary); }
+        .copy-status.is-error { color: var(--danger); }
+        .jump-to-output { display: none; color: var(--primary); font-size: .875rem; }
+        .copy-icon { display: grid; }
+        .copy-icon > span { grid-area: 1 / 1; transition: opacity 140ms ease-out; }
+        .copy-icon-success, .btn-copy[data-copied] .copy-icon-default { opacity: 0; }
+        .btn-copy[data-copied] .copy-icon-success { opacity: 1; }
+        #editor, #result { scroll-margin-top: 12px; }
+        #charLimit:disabled { opacity: .6; }
+
+        @media (max-width: 520px) {
+            body { padding: 12px; }
+            .card, .editor-header { padding: 12px; }
+            .song-summary { grid-template-columns: 13px minmax(0, 1fr); }
+            .song-summary > .song-choice-meta { grid-column: 2; }
+            .format-actions, .edit-actions { justify-content: flex-start; }
+            .jump-to-output { display: inline; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation: none !important; transition: none !important; }
+            button:active, .btn-primary:hover { transform: none; }
+        }
 
     </style>
 </head>
 <body>
 
+    <a class="skip-link" href="#content">跳到歌詞工作區</a>
     <div class="container">
         <header>
             <h1>教會歌詞排版助手 Pro</h1>
-            <div class="subtitle">智慧防孤兒字・自動標段・翻譯管理・不切斷詞彙</div>
         </header>
-
+    <main id="content" class="container" tabindex="-1">
         <section class="card" aria-labelledby="pptImportTitle">
             <div class="ppt-import-header">
                 <div>
                     <h2 id="pptImportTitle" class="ppt-import-title">匯入歌詞檔案</h2>
                     <p class="ppt-import-helper">拖入 PPT、PPTX、Word DOCX，或 TXT、MD、LRC、SRT、VTT 文字檔，辨識歌曲並整理段落，再選擇要匯入哪一首。</p>
                 </div>
-                <span class="privacy-note">🔒 僅在瀏覽器內解析</span>
+                <span class="privacy-note">僅在瀏覽器內解析</span>
             </div>
             <label id="pptDropZone" class="ppt-drop-zone" for="pptInput">
                 <span id="pptDropText">將歌詞檔拖到這裡，或點擊選擇檔案（文件最多 50 MB；文字檔最多 4 MB）</span>
@@ -436,429 +490,88 @@
             <div id="songChoices" class="song-choices" hidden></div>
             <div id="importActions" class="import-actions" hidden>
                 <button id="importAllBtn" class="btn-outline" type="button" onclick="importAllSongs()">匯入全部（含歌名分隔）</button>
-                <button id="importOriginalBtn" class="btn-outline" type="button" onclick="importOriginalDocument()" hidden>分歌不正確？匯入整份原文</button>
+                <button id="importOriginalBtn" class="btn-outline" type="button" onclick="importOriginalDocument()" hidden>匯入整份原文</button>
             </div>
         </section>
 
-        <div class="card">
+        <div id="editor" class="card">
             <div class="controls-grid">
                 <div class="control-group">
-                    <div class="input-wrapper" title="每行字數參考（中文=2，英文=1）">
-                        <span style="font-size: 0.9rem; color: var(--secondary); margin-right:5px;">行寬限制</span>
-                        <input type="number" id="charLimit" value="13" min="5" max="40">
-                    </div>
+                    <label class="song-field" for="wrapMode">
+                        <span>歌詞換行</span>
+                        <select id="wrapMode" name="wrapMode">
+                            <option value="preserve">保留原換行</option>
+                            <option value="wrap">依行寬重排</option>
+                        </select>
+                    </label>
+                    <label class="input-wrapper" id="widthControl" hidden>
+                        行寬（約略中文字數）
+                        <input type="number" id="charLimit" name="charLimit" value="13" min="5" max="40" disabled>
+                    </label>
                 </div>
 
-                <div class="control-group" style="justify-content: center;">
+                <div class="control-group format-actions">
                     <button class="btn-primary" onclick="formatLyrics()">
-                        <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.384-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
+                        <svg aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.384-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
                         一鍵格式化
                     </button>
-                    <button class="btn-outline" onclick="replaceText('你', '祢')">你 → 祢</button>
-                    <button class="btn-outline" onclick="replaceText('他', '祂')">他 → 祂</button>
+                    <button id="replaceYouBtn" type="button" class="btn-outline" aria-pressed="false" onclick="toggleReplacement('你')">你 → 祢</button>
+                    <button id="replaceHeBtn" type="button" class="btn-outline" aria-pressed="false" onclick="toggleReplacement('他')">他 → 祂</button>
                 </div>
 
-                <div class="control-group" style="justify-content: flex-end;">
+                <div class="control-group edit-actions">
+                    <button id="undoBtn" class="btn-outline" onclick="undoLastChange()" disabled>復原上一步</button>
                     <button class="btn-danger-ghost" onclick="clearAll()">
-                        <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        <svg aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                         清空
                     </button>
                 </div>
             </div>
 
-            <div class="tools-bar">
-                <span class="group-label">翻譯管理工具</span>
-                <button class="btn-soft" onclick="keepChineseOnly()" title="保留中文">
-                    🇨🇳 只留中文
-                </button>
-                <button class="btn-soft" onclick="keepEnglishOnly()" title="保留英文">
-                    🇺🇸 只留英文
-                </button>
-                <button class="btn-soft" onclick="keepOddLines()" title="去除雙語歌詞中的翻譯行">
-                    🔢 移除雙數行
-                </button>
-                <button id="undoBtn" class="btn-outline" onclick="undoLastChange()" disabled title="復原最近一次輸入變更">
-                    ↶ 復原上一步
-                </button>
-            </div>
+            <details class="secondary-tools">
+                <summary>翻譯與逐行工具</summary>
+                <div class="tools-bar">
+                    <button class="btn-soft" onclick="keepChineseOnly()">只留中文</button>
+                    <button class="btn-soft" onclick="keepEnglishOnly()">只留英文</button>
+                    <button class="btn-soft" onclick="keepOddLines()">移除雙數行</button>
+                </div>
+            </details>
         </div>
 
         <div class="editor-container">
             <div class="editor-box">
                 <div class="editor-header">
-                    <span class="editor-title">原始歌詞</span>
+                    <label class="editor-title" for="inputLyrics">原始歌詞</label>
+                    <a class="jump-to-output" href="#result">查看排版結果</a>
                 </div>
-                <textarea id="inputLyrics" placeholder="請在此貼上歌詞...&#10;&#10;💡 功能提示：&#10;1. 防孤兒字：末尾單字若超出一點點，會自動擠在同一行&#10;2. 自動標段：輸入 V1, C, B, Pre 自動識別&#10;3. 智慧糾錯：修正 Pro Chorus, Brisge 等拼寫錯誤"></textarea>
+                <textarea id="inputLyrics" name="inputLyrics" spellcheck="false" placeholder="貼上歌詞，例如 [1]、[chorus] 和各段內容…"></textarea>
             </div>
 
-            <div class="editor-box">
+            <div class="editor-box" id="result" tabindex="-1">
                 <div class="editor-header">
-                    <span class="editor-title">排版結果</span>
-                    <button id="copyBtn" class="btn-copy" onclick="copyToClipboard()">
-                        📋 複製結果
-                    </button>
+                    <label class="editor-title" for="outputLyrics">排版結果</label>
+                    <div class="copy-feedback">
+                        <span class="copy-status" id="copyStatus" role="status"></span>
+                        <button id="copyBtn" type="button" class="btn-copy" onclick="copyToClipboard()" disabled>
+                            <span class="copy-icon" aria-hidden="true"><span class="copy-icon-default">⧉</span><span class="copy-icon-success">✓</span></span>
+                            複製結果
+                        </button>
+                    </div>
                 </div>
-                <textarea id="outputLyrics" readonly placeholder="格式化後的結果將顯示於此..."></textarea>
+                <textarea id="outputLyrics" name="outputLyrics" readonly spellcheck="false" placeholder="貼上或匯入歌詞後，結果會在這裡更新…"></textarea>
             </div>
         </div>
+    </main>
     </div>
 
     <script src="vendor/fflate-0.8.2.min.js"></script>
-    <script src="lyric-formatter.js?v=20261122"></script>
-    <script src="pptx-importer.js?v=20261122"></script>
+    <script src="lyric-formatter.js?v=20261206"></script>
+    <script src="pptx-importer.js?v=20261206"></script>
     <script src="vendor/cfb-1.2.2.min.js"></script>
     <script src="ppt-importer.js"></script>
-    <script src="docx-importer.js"></script>
-    <script src="text-importer.js"></script>
-    <script src="slide-sections.js?v=20261011-2"></script>
-    <script>
-        const inputHistory = [];
-        let detectedSongs = [];
-        let isFileParsing = false;
-        let originalDocumentText = '';
-        let originalDocumentSource = 'Word';
-
-        const pptInput = document.getElementById('pptInput');
-        const pptDropZone = document.getElementById('pptDropZone');
-        const pptDropText = document.getElementById('pptDropText');
-        const pptStatus = document.getElementById('pptStatus');
-        const songChoices = document.getElementById('songChoices');
-        const importActions = document.getElementById('importActions');
-        const fileWarnings = document.getElementById('fileWarnings');
-
-        function songOrdinal(index) {
-            return ['第一首', '第二首', '第三首', '第四首', '第五首', '第六首'][index] || `第 ${index + 1} 首`;
-        }
-
-        function setPptStatus(message, isError = false) {
-            pptStatus.textContent = message;
-            pptStatus.classList.toggle('is-error', isError);
-        }
-
-        function renderSongChoices() {
-            songChoices.replaceChildren();
-            detectedSongs.forEach((song, index) => {
-                const card = document.createElement('div');
-                card.className = 'song-choice';
-
-                const title = document.createElement('div');
-                title.className = 'song-choice-title';
-                title.textContent = `${songOrdinal(index)}｜${song.title || song.preview.split('\n')[0].slice(0, 24)}`;
-
-                const meta = document.createElement('div');
-                meta.className = 'song-choice-meta';
-                meta.textContent = `${song.sourceDescription}・${song.result.sections.length} 個段落`;
-
-                const preview = document.createElement('div');
-                preview.className = 'song-choice-preview';
-                preview.textContent = song.preview;
-
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'btn-primary';
-                button.textContent = `匯入${songOrdinal(index)}`;
-                button.addEventListener('click', () => importDetectedSong(index));
-
-                card.append(title, meta, preview, button);
-                if (song.contentSlides) {
-                    song.importOptions = { pagesPerSection: 'auto', referenceText: '' };
-                    const ruleLabel = document.createElement('label');
-                    ruleLabel.textContent = '段落規則';
-                    const ruleSelect = document.createElement('select');
-                    ruleSelect.setAttribute('aria-label', `${songOrdinal(index)}段落規則`);
-                    [['auto', '自動（無可靠界線時保留為一段）'], ['1', '每 1 個歌詞頁一段'],
-                        ['2', '每 2 個歌詞頁合成一段'], ['3', '每 3 個歌詞頁合成一段'],
-                        ['4', '每 4 個歌詞頁合成一段']].forEach(([value, text]) => {
-                        const option = document.createElement('option');
-                        option.value = value;
-                        option.textContent = text;
-                        ruleSelect.append(option);
-                    });
-                    ruleLabel.append(ruleSelect);
-                    const ruleHelp = document.createElement('p');
-                    ruleHelp.className = 'ppt-import-helper';
-                    ruleHelp.textContent = '不需參考歌詞也能設定分段。匯出主歌一律從 [1] 連續編號，不跳號；原版缺段只顯示提醒，不補入歌詞。';
-
-                    const referenceDetails = document.createElement('details');
-                    const referenceSummary = document.createElement('summary');
-                    referenceSummary.textContent = '貼入參考歌詞，比對段落與缺漏（選填）';
-                    const referenceInput = document.createElement('textarea');
-                    referenceInput.setAttribute('aria-label', `${songOrdinal(index)}參考歌詞`);
-                    referenceInput.maxLength = 20000;
-                    referenceInput.placeholder = '請只貼入這一首歌，保留編號，例如：\n1.\n第一段歌詞\n\n2.\n第二段歌詞';
-                    const referenceHelp = document.createElement('p');
-                    referenceHelp.className = 'ppt-import-helper';
-                    referenceHelp.textContent = '參考歌詞為選填，用於輔助分段及提醒缺漏。匯出主歌仍連續編號，參考原編號只顯示在提示。字詞差異不改原文、不補歌詞。清空後再套用可取消比對。';
-                    const applyReference = document.createElement('button');
-                    applyReference.type = 'button';
-                    applyReference.className = 'btn-outline';
-                    applyReference.textContent = '套用參考歌詞';
-                    referenceDetails.append(referenceSummary, referenceInput, referenceHelp, applyReference);
-
-                    const sectionDetails = document.createElement('details');
-                    sectionDetails.open = true;
-                    const sectionSummary = document.createElement('summary');
-                    sectionSummary.textContent = '段落預覽（確認後再匯入）';
-                    const sectionLabels = document.createElement('p');
-                    sectionLabels.className = 'song-choice-meta song-rule-notice';
-                    const sectionPreview = document.createElement('textarea');
-                    sectionPreview.readOnly = true;
-                    sectionPreview.setAttribute('aria-label', `${songOrdinal(index)}段落預覽`);
-                    sectionDetails.append(sectionSummary, sectionLabels, sectionPreview);
-                    const notice = document.createElement('p');
-                    notice.className = 'ppt-import-helper song-rule-notice';
-                    notice.setAttribute('role', 'status');
-                    const errorNotice = document.createElement('p');
-                    errorNotice.className = 'ppt-status is-error song-rule-notice';
-                    errorNotice.setAttribute('role', 'alert');
-                    errorNotice.hidden = true;
-                    const updatePreview = nextOptions => {
-                        try {
-                            const result = SlideSections.consolidateSlides(song.contentSlides, nextOptions);
-                            song.importOptions = nextOptions;
-                            song.result = result;
-                            sectionPreview.value = result.text;
-                            sectionLabels.textContent = `段落標記：${result.sections.map(item => item.label).join('、')}`;
-                            meta.textContent = `${song.sourceDescription}・${result.sections.length} 個段落`;
-                            notice.textContent = result.warnings.join(' ');
-                            errorNotice.hidden = true;
-                        } catch (error) {
-                            errorNotice.textContent = `${error.message} 目前預覽未變更。`;
-                            errorNotice.hidden = false;
-                            ruleSelect.value = song.importOptions.pagesPerSection;
-                        }
-                    };
-                    ruleSelect.addEventListener('change', () => updatePreview({ ...song.importOptions, pagesPerSection: ruleSelect.value }));
-                    applyReference.addEventListener('click', () => updatePreview({ ...song.importOptions, referenceText: referenceInput.value }));
-                    card.insertBefore(ruleLabel, button);
-                    card.insertBefore(ruleHelp, button);
-                    card.insertBefore(referenceDetails, button);
-                    card.insertBefore(sectionDetails, button);
-                    card.insertBefore(notice, button);
-                    card.insertBefore(errorNotice, button);
-                    updatePreview(song.importOptions);
-                }
-                songChoices.append(card);
-            });
-            songChoices.hidden = false;
-            document.getElementById('importAllBtn').hidden = detectedSongs.length < 2;
-            document.getElementById('importOriginalBtn').hidden = !originalDocumentText;
-            importActions.hidden = detectedSongs.length < 2 && !originalDocumentText;
-        }
-
-        async function handleLyricFile(file) {
-            if (!file || isFileParsing) return;
-
-            isFileParsing = true;
-            detectedSongs = [];
-            originalDocumentText = '';
-            pptDropZone.classList.add('is-loading');
-            pptDropZone.setAttribute('aria-busy', 'true');
-            pptInput.disabled = true;
-            pptDropText.textContent = `正在解析 ${file.name}…`;
-            songChoices.hidden = true;
-            songChoices.replaceChildren();
-            importActions.hidden = true;
-            fileWarnings.hidden = true;
-            setPptStatus('正在讀取歌詞與段落…');
-
-            try {
-                let source;
-                if (/\.docx$/i.test(file.name)) {
-                    const document = await DocxLyricImporter.parseDocxFile(file);
-                    originalDocumentSource = 'Word';
-                    originalDocumentText = document.paragraphs.map(paragraph => paragraph.lines.join('\n')).join('\n').trim();
-                    detectedSongs = DocxLyricImporter.detectSongs(document.paragraphs).map(song => ({
-                        ...song,
-                        sourceDescription: `Word 文字段 ${song.startParagraph}–${song.endParagraph}`,
-                        result: DocxLyricImporter.consolidateSong(song.paragraphs)
-                    }));
-                    source = 'Word 文件';
-                    fileWarnings.textContent = ['請核對歌名與分歌結果。沒有明確段落標籤時，會依原文空白分節編為主歌；可在原始歌詞中修改。', ...document.warnings].join(' ');
-                    fileWarnings.hidden = false;
-                } else if (/\.pptx?$/i.test(file.name)) {
-                    const slides = /\.ppt$/i.test(file.name)
-                        ? await PptLyricImporter.parsePptFile(file)
-                        : await PptxLyricImporter.parsePptxFile(file);
-                    detectedSongs = PptxLyricImporter.detectSongs(slides).map(song => ({
-                        ...song,
-                        preview: song.contentSlides.flatMap(slide => slide.lines).slice(0, 2).join('\n'),
-                        sourceDescription: `投影片 ${song.startSlide}–${song.endSlide}`,
-                        result: SlideSections.consolidateSlides(song.contentSlides)
-                    }));
-                    source = `${slides.length} 張文字投影片`;
-                    fileWarnings.textContent = '已排除母片、備註與頁碼欄位。分歌與段落名稱為自動判斷，匯入後請核對；圖片歌詞目前不支援。';
-                    fileWarnings.hidden = false;
-                } else if (/\.(txt|text|md|markdown|lrc|srt|vtt)$/i.test(file.name)) {
-                    const document = await TextLyricImporter.parseTextFile(file);
-                    originalDocumentText = document.text;
-                    originalDocumentSource = '文字檔';
-                    detectedSongs = document.songs;
-                    source = '文字檔';
-                    fileWarnings.textContent = ['請核對歌名與分段。可保留 Verse1、Chorus 等標記；沒有標記時依空白分節，分歌不符時可匯入整份原文。', ...document.warnings].join(' ');
-                    fileWarnings.hidden = false;
-                } else {
-                    throw new Error('請選擇 PPT、PPTX、DOCX、TXT、MD、LRC、SRT 或 VTT 檔案。舊版 DOC、RTF 請先另存為 DOCX 或純文字 TXT。');
-                }
-                if (!detectedSongs.length) throw new Error('找不到可匯入的歌詞。');
-                renderSongChoices();
-                setPptStatus(`已從 ${source} 辨識到 ${detectedSongs.length} 首歌，請選擇要匯入的歌曲。`);
-            } catch (error) {
-                detectedSongs = [];
-                originalDocumentText = '';
-                fileWarnings.hidden = true;
-                setPptStatus(error.message || '無法解析這份歌詞檔案。', true);
-            } finally {
-                isFileParsing = false;
-                pptDropZone.classList.remove('is-loading');
-                pptDropZone.removeAttribute('aria-busy');
-                pptInput.disabled = false;
-                pptDropText.textContent = `已選擇：${file.name}（可再拖入另一份歌詞檔案）`;
-            }
-        }
-
-        function importDetectedSong(index) {
-            const song = detectedSongs[index];
-            if (!song) return;
-
-            importLyrics(song.result.text, `已匯入${songOrdinal(index)}：整理為 ${song.result.sections.length} 個段落。`);
-        }
-
-        function importLyrics(text, message) {
-            const inputEl = document.getElementById('inputLyrics');
-            if (inputEl.value.trim() && !confirm('這會取代目前的原始歌詞，確定要匯入嗎？匯入後可以復原。')) return;
-            applyInputChange(text);
-            setPptStatus(message);
-            inputEl.scrollIntoView({ block: 'center' });
-        }
-
-        function importAllSongs() {
-            if (!detectedSongs.length) return;
-            const text = detectedSongs.map((song, index) => `${song.title || songOrdinal(index)}\n\n${song.result.text}`).join('\n\n\n');
-            importLyrics(text, `已匯入全部 ${detectedSongs.length} 首歌，以歌名分隔；複製時可依需要取用各首歌詞。`);
-        }
-
-        function importOriginalDocument() {
-            if (originalDocumentText) importLyrics(originalDocumentText, `已匯入整份${originalDocumentSource}文字，保留歌名與分節，可直接修改。`);
-        }
-
-        pptInput.addEventListener('change', event => {
-            handleLyricFile(event.target.files[0]);
-            event.target.value = '';
-        });
-
-        ['dragenter', 'dragover'].forEach(eventName => {
-            pptDropZone.addEventListener(eventName, event => {
-                event.preventDefault();
-                pptDropZone.classList.add('is-dragging');
-            });
-        });
-
-        ['dragleave', 'drop'].forEach(eventName => {
-            pptDropZone.addEventListener(eventName, event => {
-                event.preventDefault();
-                pptDropZone.classList.remove('is-dragging');
-            });
-        });
-
-        pptDropZone.addEventListener('drop', event => {
-            handleLyricFile(event.dataTransfer.files[0]);
-        });
-
-        function formatLyrics() {
-            const inputLyrics = document.getElementById('inputLyrics').value;
-            const charLimit = document.getElementById('charLimit').value;
-            document.getElementById('outputLyrics').value = LyricFormatter.formatLyricsText(inputLyrics, charLimit);
-        }
-
-        function applyInputChange(nextValue) {
-            const inputEl = document.getElementById('inputLyrics');
-            if (nextValue === inputEl.value) return;
-
-            inputHistory.push(inputEl.value);
-            if (inputHistory.length > 20) inputHistory.shift();
-            inputEl.value = nextValue;
-            document.getElementById('undoBtn').disabled = false;
-            formatLyrics();
-        }
-
-        function undoLastChange() {
-            if (!inputHistory.length) return;
-            document.getElementById('inputLyrics').value = inputHistory.pop();
-            document.getElementById('undoBtn').disabled = inputHistory.length === 0;
-            formatLyrics();
-        }
-
-        document.getElementById('inputLyrics').addEventListener('input', () => {
-            inputHistory.length = 0;
-            document.getElementById('undoBtn').disabled = true;
-        });
-
-        // 翻譯與其他工具
-        function keepChineseOnly() {
-            filterByLanguage('chinese', '中文');
-        }
-
-        function keepEnglishOnly() {
-            filterByLanguage('english', '英文');
-        }
-
-        function filterByLanguage(language, label) {
-            const inputEl = document.getElementById('inputLyrics');
-            const result = LyricFormatter.filterLyricsByLanguage(inputEl.value, language);
-            if (!result.removedLines.length) {
-                alert(`沒有找到可移除的非${label}行。中英混合或無法判定的行會保留。`);
-                return;
-            }
-
-            const message = `將移除 ${result.removedLines.length} 行明確的非${label}內容。\n中英混合或無法判定的 ${result.ambiguousCount} 行會保留，操作後也可以復原。\n\n確定繼續嗎？`;
-            if (confirm(message)) applyInputChange(result.text);
-        }
-
-        function keepOddLines() {
-            const inputEl = document.getElementById('inputLyrics');
-            const result = LyricFormatter.keepOddContentLines(inputEl.value);
-            if (!result.removedLines.length) {
-                alert('沒有找到可移除的雙數內容行。');
-                return;
-            }
-
-            const message = `將在每個段落內移除 ${result.removedLines.length} 個雙數內容行，段落標籤與空白行會保留。\n操作後可以按「復原上一步」。\n\n確定繼續嗎？`;
-            if (confirm(message)) applyInputChange(result.text);
-        }
-
-        function replaceText(from, to) {
-            const outputEl = document.getElementById('outputLyrics');
-            if(!outputEl.value) formatLyrics();
-            outputEl.value = outputEl.value.split(from).join(to);
-        }
-
-        function clearAll() {
-            if(confirm('確定要清空所有內容嗎？')) {
-                applyInputChange('');
-            }
-        }
-
-        async function copyToClipboard() {
-            const outputText = document.getElementById('outputLyrics');
-            const btn = document.getElementById('copyBtn');
-            const originalText = btn.innerHTML;
-            
-            if (!outputText.value.trim()) {
-                alert("沒有內容可以複製喔！請先輸入歌詞並格式化。");
-                return;
-            }
-
-            try {
-                await navigator.clipboard.writeText(outputText.value);
-                btn.innerHTML = "✅ 已複製！";
-                btn.style.backgroundColor = "#059669"; // Emerald 600
-                setTimeout(() => {
-                    btn.innerHTML = originalText;
-                    btn.style.backgroundColor = "";
-                }, 2000);
-            } catch (err) { alert('複製失敗，請手動複製。'); }
-        }
-    </script>
+    <script src="docx-importer.js?v=20261206"></script>
+    <script src="text-importer.js?v=20261206"></script>
+    <script src="slide-sections.js?v=20261206"></script>
+    <script src="app.js?v=20261206"></script>
 </body>
 </html>

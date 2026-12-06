@@ -8,6 +8,10 @@
     root.LyricFormatter = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     const verseNumberWords = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+    const han = /\p{Script=Han}/u;
+    const wordSegmenter = typeof Intl.Segmenter === 'function'
+        ? new Intl.Segmenter('zh-Hant', { granularity: 'word' })
+        : null;
 
     function fullWidthToHalfWidth(str) {
         return str.replace(/[\uff01-\uff5e]/g, function (ch) {
@@ -17,8 +21,8 @@
 
     function getVisualLength(str) {
         let len = 0;
-        for (let i = 0; i < str.length; i++) {
-            len += str.charCodeAt(i) <= 127 ? 1 : 2;
+        for (const character of str) {
+            if (!/\p{Mark}/u.test(character)) len += character.codePointAt(0) <= 127 ? 1 : 2;
         }
         return len;
     }
@@ -56,6 +60,15 @@
 
         match = normalized.match(/^([1-8])\s*(?:[:.]\s*(.*))?$/);
         if (match) return makeSection(match[1], match[2]);
+
+        match = normalized.match(/^(?:\[\s*(intro|tag|ending)\s*\]|(intro|tag|ending)(?=\s*(?:[:.]|$)))\s*(?:[:.]\s*)?(.*)$/i);
+        if (match) return makeSection((match[1] || match[2]).toLowerCase(), match[3]);
+
+        match = normalized.match(/^\[?\s*(pre[\s-]?chorus|chorus|bridge)\s*([1-4])(?:\s*\]|(?=\s|[:.]|$))\s*(?:[:.]\s*)?(.*)$/i);
+        if (match) {
+            const tag = match[1].toLowerCase().replace(/[\s-]/g, '');
+            return makeSection(tag + (match[2] === '1' ? '' : match[2]), match[3]);
+        }
 
         match = normalized.match(/^\[?\s*(pre[\s-]?(?:chorus|chrous|c)|pro[\s-]?(?:chorus|chrous|c)|chorus|chrous|chrouse|chros|bridge|brisge|brigde|br|pre|c|b|p)\s*\]?(?=\s|[:.]|$)\s*(?:[:.]\s*)?(.*)$/i);
         if (!match) return null;
@@ -95,35 +108,44 @@
     }
 
     function wrapContent(content, visualLimit) {
-        const wrapped = [];
-        const segments = content.split(' ');
-        let currentLine = '';
-        let currentLen = 0;
+        const segments = content.split(' ').flatMap((word, wordIndex) => {
+            if (!word) return [];
+            const leadingSpace = wordIndex > 0 ? ' ' : '';
+            if (!han.test(word) || getVisualLength(word) <= visualLimit) return [{ text: word, leadingSpace }];
 
-        segments.forEach((segment, index) => {
-            if (!segment) return;
-
-            const segmentLen = getVisualLength(segment);
-            const spaceWidth = currentLine ? 1 : 0;
-            const isLastWord = index === segments.length - 1;
-            // A small overflow is easier to read than leaving one English word alone.
-            const tolerance = isLastWord ? Math.min(8, Math.max(5, Math.ceil(visualLimit * 0.3))) : 0;
-
-            if (currentLine && currentLen + spaceWidth + segmentLen > visualLimit + tolerance) {
-                wrapped.push(currentLine);
-                currentLine = segment;
-                currentLen = segmentLen;
-            } else {
-                currentLine += (currentLine ? ' ' : '') + segment;
-                currentLen += spaceWidth + segmentLen;
-            }
+            // Try Chinese word boundaries before splitting an overlong word into characters.
+            const words = wordSegmenter
+                ? Array.from(wordSegmenter.segment(word), item => item.segment)
+                : word.match(/\p{Script=Han}|\P{Script=Han}+/gu);
+            return words.flatMap(text => han.test(text) && getVisualLength(text) > visualLimit ? [...text] : [text])
+                .map((text, index) => ({ text, leadingSpace: index === 0 ? leadingSpace : '' }));
         });
+        const wrapped = [];
+        let currentLine = '';
+        let currentLength = 0;
+
+        for (const [index, segment] of segments.entries()) {
+            const length = getVisualLength(segment.text);
+            const space = currentLine ? segment.leadingSpace : '';
+            const lastEnglishWord = index === segments.length - 1 && /\p{Script=Latin}/u.test(segment.text)
+                && !han.test(currentLine) && !han.test(segment.text);
+            const tolerance = lastEnglishWord ? Math.min(8, Math.max(5, Math.ceil(visualLimit * 0.3))) : 0;
+
+            if (currentLine && currentLength + space.length + length > visualLimit + tolerance) {
+                wrapped.push(currentLine);
+                currentLine = segment.text;
+                currentLength = length;
+            } else {
+                currentLine += space + segment.text;
+                currentLength += space.length + length;
+            }
+        }
 
         if (currentLine) wrapped.push(currentLine);
         return wrapped;
     }
 
-    function formatLyricsText(inputLyrics, charLimit) {
+    function formatLyricsText(inputLyrics, charLimit, { preserveLineBreaks = false } = {}) {
         const parsedLimit = Number.parseInt(charLimit, 10);
         const safeLimit = Number.isFinite(parsedLimit)
             ? Math.min(40, Math.max(5, parsedLimit))
@@ -131,22 +153,26 @@
         const visualLimit = safeLimit * 2;
         const formattedLines = [];
 
-        inputLyrics.split('\n').forEach(rawLine => {
+        for (const rawLine of inputLyrics.split(/\r\n?|\n/)) {
             const normalizedLine = normalizeLine(rawLine);
-            if (!normalizedLine) return;
+            if (!normalizedLine) {
+                if (preserveLineBreaks) formattedLines.push('');
+                continue;
+            }
 
             const section = parseSectionLine(normalizedLine);
             const content = cleanLyricContent(section ? section.content : normalizedLine);
+            if (section) formattedLines.push(section.label);
+            if (!content) continue;
 
-            if (section) formattedLines.push({ type: 'section', text: section.label });
-            wrapContent(content, visualLimit).forEach(text => {
-                formattedLines.push({ type: 'lyric', text });
-            });
-        });
+            if (preserveLineBreaks) {
+                formattedLines.push(content);
+            } else {
+                for (const line of wrapContent(content, visualLimit)) formattedLines.push(line, '');
+            }
+        }
 
-        return formattedLines.map(line => (
-            line.type === 'section' ? `${line.text}\n` : `${line.text}\n\n`
-        )).join('').trim();
+        return formattedLines.join('\n').trim();
     }
 
     function classifyLyricLine(line) {

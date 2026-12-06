@@ -5,6 +5,7 @@ const fflate = require('../vendor/fflate-0.8.2.min.js');
 const { consolidateSlides } = require('../slide-sections.js');
 const {
     parsePptxBytes,
+    buildSong,
     detectSongs,
     consolidateSong
 } = require('../pptx-importer.js');
@@ -202,6 +203,32 @@ test('does not mistake repeated two-line lyric pages for song titles', () => {
     assert.equal(songs.length, 1);
     assert.equal(songs[0].title, '');
     assert.equal(songs[0].contentSlides.length, slides.length);
+});
+
+test('ignores artwork changes on short lyric pages and retains a distinct title at the real boundary', () => {
+    const opening = ['迎接清晨的光', '同行直到深夜'];
+    const different = ['留在山谷深處', '看見新的道路'];
+    const pages = [
+        [['迎接清晨的光'], 'a', 8000],
+        [[...opening, '迎接清晨的光', '同行經過深夜2'], 'a', 6000],
+        [[...different, '放下所有憂愁'], 'b', 6000],
+        [[opening[0], `${opening[1]}↑2`], 'c', 6600],
+        [[...different, '放下所有憂愁'], 'd', 6600],
+        [[opening[0], `${opening[1]}↓3`], 'e', 6600],
+        [['第二首歌名'], 'f', 9600],
+        [['完全不同的旋律', '沿著海岸', '一起向前走'], 'f', 6600],
+        [['穿過安靜的城市', '有人在這裡等候'], 'g', 6600]
+    ];
+    const slides = pages.map(([lines, background, largestFontSize], index) => ({
+        ...makeSlide(index + 1, lines, null, background), largestFontSize
+    }));
+    const songs = detectSongs(slides);
+    assert.deepEqual(songs.map(song => [song.title, song.startSlide, song.endSlide]), [
+        ['迎接清晨的光', 1, 6], ['第二首歌名', 7, 9]
+    ]);
+    assert.deepEqual(songs[1].contentSlides.map(slide => slide.index), [8, 9]);
+    assert.equal(buildSong(songs[1].slides, 1, { hasTitle: false }).contentSlides[0].index, 7);
+    assert.equal(buildSong(songs[0].contentSlides.slice(0, 2), 0, { hasTitle: true }).contentSlides[0].index, 3);
 });
 
 test('removes fields, footer placeholders and bottom counters, not lyric numbers', () => {

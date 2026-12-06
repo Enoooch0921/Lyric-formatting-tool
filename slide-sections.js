@@ -7,6 +7,7 @@
     const importer = () => root.PptxLyricImporter || require('./pptx-importer.js');
     const exactKey = lines => lines.map(line => line.normalize('NFKC').trim()).join('\n');
     const comparison = text => text.normalize('NFKD').toLowerCase().replace(/[\p{M}\p{P}\p{S}\s]+/gu, '');
+    const sectionText = text => text.normalize('NFKC').replace(/[\p{P}\p{S}\s]+/gu, '');
 
     function parseLabel(line) {
         const parsed = formatter().parseSectionLine(line);
@@ -201,8 +202,103 @@
         });
     }
 
+    function reflowByReference(sourceLines, referenceLines) {
+        const targetLengths = referenceLines.map(line => sectionText(line).length).filter(Boolean);
+        const source = sourceLines.reduce((joined, line) => {
+            const space = /[\p{Script=Latin}\d]$/u.test(joined) && /^[\p{Script=Latin}\d]/u.test(line) ? ' ' : '';
+            return joined + space + line;
+        }, '');
+        const lines = [];
+        let current = '';
+        let length = 0;
+        for (const character of source) {
+            const significant = sectionText(character).length;
+            if (significant && length === targetLengths[lines.length]) {
+                lines.push(current.trim());
+                current = '';
+                length = 0;
+            }
+            current += character;
+            length += significant;
+            if (length > targetLengths[lines.length]) return sourceLines;
+        }
+        if (current.trim()) lines.push(current.trim());
+        return lines.length === targetLengths.length ? lines : sourceLines;
+    }
+
+    function matchReferenceSequence(pages, references, useReferenceLineBreaks) {
+        const referenceLineKeys = new Set(references.flatMap(item => item.lines.map(sectionText)).filter(Boolean));
+        const referenceKeys = references.map((item, index) => ({ key: sectionText(item.lines.join('')), index }));
+        const cuePages = new Set();
+        const candidates = pages.map(page => {
+            const lines = page.lines.map(line => {
+                if (!useReferenceLineBreaks) return line;
+                const bareCue = line.match(/^(.+\p{L})[1-9]$/u);
+                if (!bareCue || !referenceLineKeys.has(sectionText(bareCue[1])) || referenceLineKeys.has(sectionText(line))) {
+                    return line;
+                }
+                page.slideIndices.forEach(index => cuePages.add(index));
+                return bareCue[1];
+            });
+            return { ...page, lines, key: sectionText(lines.join('')) };
+        });
+        const sections = new Map();
+        let previous;
+        let endingRepeated = false;
+
+        for (let start = 0; start < candidates.length;) {
+            let matches = referenceKeys;
+            let prefix = '';
+            let exact;
+            for (let end = start; end < candidates.length && matches.length; end++) {
+                prefix += candidates[end].key;
+                matches = matches.filter(item => item.key.startsWith(prefix));
+                const complete = matches.filter(item => item.key === prefix);
+                if (complete.length === 1) exact = { index: complete[0].index, end: end + 1 };
+                if (complete.length > 1) exact = undefined;
+                matches = matches.filter(item => item.key.length > prefix.length);
+            }
+
+            if (!exact) {
+                const lastLine = previous && sectionText(references[previous.index].lines.at(-1));
+                const remaining = candidates.slice(start);
+                if (!useReferenceLineBreaks || !lastLine || !remaining.every(page => (
+                    page.lines.every(line => sectionText(line) === lastLine)
+                ))) return null;
+                previous.section.slideIndices.push(...remaining.flatMap(page => page.slideIndices));
+                endingRepeated = true;
+                break;
+            }
+
+            const matched = candidates.slice(start, exact.end);
+            let item = sections.get(exact.index);
+            if (!item) {
+                const reference = references[exact.index];
+                const sourceLines = matched.flatMap(page => page.lines);
+                item = {
+                    label: reference.label,
+                    lines: useReferenceLineBreaks ? reflowByReference(sourceLines, reference.lines) : sourceLines,
+                    slideIndices: [],
+                    repeatCount: 0
+                };
+                sections.set(exact.index, item);
+            }
+            item.slideIndices.push(...matched.flatMap(page => page.slideIndices));
+            item.repeatCount++;
+            previous = { index: exact.index, section: item };
+            start = exact.end;
+        }
+        return sections.size ? { sections, cuePages, endingRepeated } : null;
+    }
+
     function consolidateSlides(slides, options = {}) {
-        const pages = pagesFromSlides(slides);
+        const removedCues = new Set();
+        const lyricSlides = slides.map(slide => ({ ...slide, lines: slide.lines.map(line => {
+            const cleaned = importer().stripPerformanceCue(line);
+            if (cleaned !== line) removedCues.add(slide.index);
+            return cleaned;
+        }) }));
+        const pages = pagesFromSlides(lyricSlides);
         if (!pages.length) throw new Error('這首歌沒有可匯入的歌詞。');
         const explicit = explicitSections(pages);
         let result;
@@ -227,7 +323,7 @@
             result = resultFromSections(sections, slides, 'pages', [`每 ${size} 個歌詞頁合成一段；連續相同頁先去重，不足頁數的末段仍保留。請核對分段。`]);
         } else {
             // Repetition counts matter to inference; do not remove performance copies first.
-            const inferred = importer().consolidateSong(slides);
+            const inferred = importer().consolidateSong(lyricSlides);
             if (inferred.sections.some(item => /chorus|bridge/.test(item.label))) {
                 result = { ...inferred, mode: 'auto', missingSections: [],
                     warnings: ['依重複演唱順序推測段落，請核對；投影片分頁不一定是段落。'] };
@@ -236,9 +332,26 @@
                     ['沒有可靠段落界線，暫保留為一段。可選每幾頁合併，或貼入有編號的參考歌詞。']);
             }
         }
+        const cueWarning = removedCues.size ? `已從歌詞略過箭頭提示（投影片 ${[...removedCues].join('、')}）。` : '';
+        if (cueWarning) result.warnings.push(cueWarning);
         if (!(options.referenceText || '').trim()) return forExport(result);
 
         const references = parseReference(options.referenceText);
+        const sequence = !explicit && matchReferenceSequence(pages, references, options.useReferenceLineBreaks);
+        if (sequence) {
+            const missingSections = references.filter((_, index) => !sequence.sections.has(index)).map(item => item.label);
+            const warnings = ['依投影片順序對應完整的參考段落，保留歌詞字詞。'];
+            if (cueWarning) warnings.push(cueWarning);
+            if (sequence.cuePages.size) warnings.push(`參考歌詞確認並移除句尾數字提示（投影片 ${[...sequence.cuePages].join('、')}）。`);
+            if (sequence.endingRepeated) warnings.push('最後幾頁只重唱已對應段落的尾句，已歸入該段落。');
+            if (missingSections.length) warnings.push(`參考歌詞 ${missingSections.join('、')} 未在投影片找到；未自動補入。`);
+            const sourceOrder = [...sequence.sections.keys()];
+            if (sourceOrder.some((value, index) => index && value < sourceOrder[index - 1])) {
+                warnings.push('投影片段落順序與參考不同，已保留投影片首次出現的順序。');
+            }
+            result = resultFromSections([...sequence.sections.values()], slides, 'reference', warnings);
+            return forExport({ ...result, missingSections });
+        }
         const matches = matchReference(pages, references);
         const unmatched = matches.filter(item => item.index < 0).length;
         const possible = new Set(matches.flatMap(item => item.candidates));

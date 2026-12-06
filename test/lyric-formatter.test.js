@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 
 const {
     parseSectionLine,
+    getVisualLength,
     cleanLyricContent,
     formatLyricsText,
     classifyLyricLine,
@@ -150,4 +151,25 @@ test('formatting clamps the configured character limit', () => {
     const input = 'one two three four five six seven eight nine ten eleven twelve';
     assert.equal(formatLyricsText(input, 2), formatLyricsText(input, 5));
     assert.equal(formatLyricsText(input, 100), formatLyricsText(input, 40));
+});
+
+test('preserve mode keeps source line and screen breaks while cleaning punctuation', () => {
+    const original = '[1]\r\n光明照亮我們所行走的道路！\r\n同一頁的第二行\r\n\r\n每一天！\r\n[chorus]\r\n再唱一次';
+    const expected = '[1]\n光明照亮我們所行走的道路\n同一頁的第二行\n\n每一天\n[chorus]\n再唱一次';
+    assert.equal(formatLyricsText(original, 5, { preserveLineBreaks: true }), expected);
+});
+
+test('wrap mode fits unspaced Chinese lines without adding spaces to their lyrics', () => {
+    const original = '生命裡的每一天有新的恩典𠀋';
+    const pages = formatLyricsText(original, 5).split('\n\n');
+    assert.ok(pages.length > 1);
+    assert.ok(pages.every(page => getVisualLength(page) <= 10));
+    assert.equal(pages.join(''), original);
+});
+
+test('keeps recognized EasySlides headings out of the displayed lyrics', () => {
+    assert.equal(formatLyricsText('Intro\n引言\nChorus 2\n下一段\n[PreChorus3]\n第三段\n[Bridge 4]\n第四段\nTag\n再唱\nEnding\n末句', 13),
+        '[intro]\n引言\n\n[chorus2]\n下一段\n\n[prechorus3]\n第三段\n\n[bridge4]\n第四段\n\n[tag]\n再唱\n\n[ending]\n末句');
+    assert.equal(parseSectionLine('Tag me later'), null);
+    assert.equal(parseSectionLine('Ending with praise'), null);
 });

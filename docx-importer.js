@@ -182,10 +182,14 @@
     function detectSongs(paragraphs) {
         const contentIndexes = paragraphs.flatMap((paragraph, index) => paragraph.text ? [index] : []);
         const titleIndexes = new Set();
+        let inBracketedSection = false;
         contentIndexes.forEach((index, position) => {
             const paragraph = paragraphs[index];
-            if (paragraph.text.length > 80 || paragraph.text.includes('\n')
-                || formatter().parseSectionLine(paragraph.text)) return;
+            if (paragraph.text.length > 80 || paragraph.text.includes('\n')) return;
+            if (formatter().parseSectionLine(paragraph.text)) {
+                inBracketedSection = paragraph.text.normalize('NFKC').trimStart().startsWith('[');
+                return;
+            }
             const nextIndex = contentIndexes[position + 1];
             if (nextIndex === undefined) return;
             const next = paragraphs[nextIndex];
@@ -195,11 +199,17 @@
             const isLarger = paragraph.fontSize > 0 && next.fontSize > 0
                 && paragraph.fontSize >= next.fontSize * 1.3;
             const titleFormatting = paragraph.isHeading || isLarger;
-            const boundary = previousIndex === undefined || beforeGap >= 2 || paragraph.pageBreakBefore
-                || paragraphs[previousIndex]?.hasPageBreak || titleFormatting;
+            const pageBoundary = paragraph.pageBreakBefore || paragraphs[previousIndex]?.hasPageBreak;
+            // Display spacing inside an EasySlides section is not evidence of a song title.
+            if (inBracketedSection && !titleFormatting && !pageBoundary
+                && formatter().parseSectionLine(next.text)?.label !== '[1]') return;
+            const boundary = previousIndex === undefined || beforeGap >= 2 || pageBoundary || titleFormatting;
             const nextLines = paragraphs.slice(nextIndex, nextIndex + 4)
                 .flatMap(item => item.lines).filter(Boolean).length;
-            if (boundary && (afterGap >= 1 || titleFormatting) && nextLines >= 2) titleIndexes.add(index);
+            if (boundary && (afterGap >= 1 || titleFormatting) && nextLines >= 2) {
+                titleIndexes.add(index);
+                inBracketedSection = false;
+            }
         });
 
         const songs = [];
@@ -233,19 +243,30 @@
         const blocks = [];
         let lines = [];
         let explicitLabel = null;
+        let bracketedLabel = false;
+
         function finish() {
-            if (lines.length) blocks.push({ lines, explicitLabel });
+            let trailingBlankLines = 0;
+            while (lines.at(-1) === '') {
+                lines.pop();
+                trailingBlankLines++;
+            }
+            if (lines.length) blocks.push({ lines, explicitLabel, bracketedLabel, trailingBlankLines });
             lines = [];
         }
+
         paragraphs.forEach(paragraph => paragraph.lines.forEach(line => {
             if (!line.trim()) {
-                finish();
+                if (!explicitLabel) finish();
+                // In a labeled stanza, an empty line separates projection screens.
+                else if (lines.length) lines.push('');
                 return;
             }
             const section = formatter().parseSectionLine(line);
             if (section) {
                 finish();
                 explicitLabel = section.label;
+                bracketedLabel = line.normalize('NFKC').trimStart().startsWith('[');
                 if (section.content) lines.push(section.content);
             } else {
                 lines.push(line);
@@ -254,13 +275,15 @@
         finish();
 
         // Only merge whole matching stanzas; recurring words or partial lines stay intact.
-        const unique = [];
-        blocks.forEach(block => {
-            const key = block.lines.map(line => line.normalize('NFKC').replace(/\s+/g, ' ').trim()).join('\n');
-            const existing = unique.find(item => item.key === key && item.explicitLabel === block.explicitLabel);
+        const blocksByContent = new Map();
+        for (const block of blocks) {
+            const lyrics = block.lines.map(line => line.normalize('NFKC').replace(/\s+/g, ' ').trim()).join('\n');
+            const key = JSON.stringify([block.explicitLabel, lyrics]);
+            const existing = blocksByContent.get(key);
             if (existing) existing.repeatCount++;
-            else unique.push({ ...block, key, repeatCount: 1 });
-        });
+            else blocksByContent.set(key, { ...block, repeatCount: 1 });
+        }
+        const unique = [...blocksByContent.values()];
         const reserved = new Set(unique.map(block => block.explicitLabel).filter(Boolean));
         let verse = 1;
         const sections = [];
@@ -279,8 +302,15 @@
                 sections.push({ label, lines: block.lines.slice(), repeatCount: block.repeatCount, explicit: Boolean(block.explicitLabel) });
             }
         });
+        // Keep source page spacing when the input already uses EasySlides-style tags.
+        const separators = unique.every(block => block.bracketedLabel)
+            ? unique.map(block => '\n'.repeat(block.trailingBlankLines + 1))
+            : [];
         return {
-            text: sections.map(section => [section.label, ...section.lines].join('\n')).join('\n\n'),
+            text: sections.map((section, index) => {
+                const separator = index ? separators[index - 1] ?? '\n\n' : '';
+                return separator + [section.label, ...section.lines].join('\n');
+            }).join(''),
             sections,
             sourceParagraphCount: paragraphs.filter(paragraph => paragraph.text).length,
             mergedBlockCount: blocks.length - unique.length

@@ -113,6 +113,10 @@
             .replace(/\s*[#*]+$/, '');
     }
 
+    function stripPerformanceCue(line) {
+        return line.replace(/(?:^|(?<=\S))\s*[↑↓]\s*[1-9]\d?\s*$/u, '');
+    }
+
     function extractTextLines(textBody) {
         // Cached field text can contain <number>, dates, author names, etc.
         textBody = textBody.replace(/<a:fld\b[\s\S]*?<\/a:fld>/g, '');
@@ -174,6 +178,8 @@
 
     function extractSlide(slidePart, slideXml, relationshipsXml, slideIndex, slideHeight) {
         const shapes = [];
+        let largestFontSize = 0;
+        let hasTitlePlaceholder = false;
         const shapePattern = /<p:sp\b[\s\S]*?<\/p:sp>/g;
         let shapeMatch;
 
@@ -187,6 +193,14 @@
 
             const lines = extractTextLines(textBodyMatch[1]);
             if (!lines.length) continue;
+            hasTitlePlaceholder ||= placeholderType === 'title' || placeholderType === 'ctrTitle';
+            for (const run of textBodyMatch[1].matchAll(/<a:r(?:\s[^>]*)?>([\s\S]*?)<\/a:r>/g)) {
+                const runText = run[1].match(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/)?.[1];
+                const properties = run[1].match(/<a:rPr\b([^>]*)>/)?.[1];
+                if (runText?.trim() && properties) {
+                    largestFontSize = Math.max(largestFontSize, Number(parseAttributes(properties).sz) || 0);
+                }
+            }
 
             const offsetMatch = shapeXml.match(/<a:off\b([^>]*)\/?\s*>/);
             const offset = offsetMatch ? parseAttributes(offsetMatch[1]) : {};
@@ -209,6 +223,8 @@
             index: slideIndex,
             part: slidePart,
             ...cleaned,
+            largestFontSize,
+            hasTitlePlaceholder: hasTitlePlaceholder && shapes.length === 1,
             backgroundSignature: backgroundParts.join('|')
         };
     }
@@ -273,11 +289,9 @@
         return parsePptxBytes(await file.arrayBuffer());
     }
 
-    function openingVerseNumber(slide) {
+    function openingSectionLabel(slide) {
         const formatter = root.LyricFormatter || require('./lyric-formatter.js');
-        const section = formatter.parseSectionLine(slide.lines[0] || '');
-        const verse = section && /^\[([1-8])\]$/.exec(section.label);
-        return verse ? Number(verse[1]) : 0;
+        return formatter.parseSectionLine(slide.lines[0] || '')?.label;
     }
 
     function splitByBackground(slides) {
@@ -302,7 +316,8 @@
         const groups = [];
         for (const run of runs) {
             const previous = groups.at(-1);
-            if (previous && openingVerseNumber(run.slides[0]) > 1) {
+            const sectionLabel = openingSectionLabel(run.slides[0]);
+            if (previous && sectionLabel && sectionLabel !== '[1]') {
                 previous.push(...run.slides);
             } else {
                 groups.push(run.slides);
@@ -311,59 +326,75 @@
         return groups;
     }
 
-    function isLikelyTitleSlide(slides, index) {
+    function isLikelyTitleSlide(slides, index, songStart = 0) {
         const slide = slides[index];
         if (!slide || !slide.lines.length || slide.lines.length > 2 || slide.pageCounter) return false;
-        if (openingVerseNumber(slide)) return false;
+        if (openingSectionLabel(slide)) return false;
+        if (slide.hasTitlePlaceholder) return true;
 
-        const title = normalizeForComparison(slide.lines.join(''));
+        const title = normalizeSlideText(slide);
         if (!title) return false;
-        if (slides.slice(0, index).some(item => normalizeForComparison(item.lines.join('')) === title)) return false;
+        const appearedAsLyrics = slides.slice(songStart, index).some(item => item.lines.some((_, lineIndex) => (
+            normalizeForComparison(item.lines.slice(lineIndex, lineIndex + slide.lines.length).map(stripPerformanceCue).join('')) === title
+        )));
+        if (appearedAsLyrics) return false;
 
-        const nearbyContent = slides.slice(index + 1, index + 3)
-            .filter(item => item.lines.length > slide.lines.length)
-            .map(item => normalizeForComparison(item.lines.join('')));
+        const nextSlides = slides.slice(index + 1, index + 3);
+        const nearbyContent = nextSlides.filter(item => item.lines.length > slide.lines.length).map(normalizeSlideText);
         const titleAppearsNearby = nearbyContent.some(line => line.includes(title));
+        if (titleAppearsNearby) return true;
 
         const previousBackground = slides[index - 1]?.backgroundSignature;
         const currentBackground = slide.backgroundSignature;
         const nextBackground = slides[index + 1]?.backgroundSignature;
-        const backgroundBreak = Boolean(previousBackground
-            && currentBackground
-            && nextBackground
-            && previousBackground !== currentBackground
-            && previousBackground !== nextBackground);
+        const fontSizes = nextSlides.map(item => item.largestFontSize || 0);
+        const neighboringFontSize = Math.max(...fontSizes, 0);
+        const visuallyDistinct = neighboringFontSize > 0 && slide.largestFontSize >= neighboringFontSize * 1.25;
+        const backgroundStart = currentBackground && currentBackground === nextBackground
+            && (!previousBackground || previousBackground !== currentBackground);
+        return Boolean(slide.lines.length === 1 && visuallyDistinct && backgroundStart);
+    }
 
-        return titleAppearsNearby || backgroundBreak;
+    function normalizeSlideText(slide) {
+        return normalizeForComparison(slide.lines.map(stripPerformanceCue).join(''));
+    }
+
+    function buildSong(slides, index, { hasTitle = isLikelyTitleSlide(slides, 0) } = {}) {
+        const first = slides[0];
+        const last = slides[slides.length - 1];
+        hasTitle = Boolean(hasTitle && slides.length > 1);
+        return {
+            index,
+            slides,
+            contentSlides: hasTitle ? slides.slice(1) : slides,
+            hasTitle,
+            title: hasTitle ? first.lines.join(' ') : '',
+            startSlide: first.index,
+            endSlide: last.index,
+            preview: first.lines.join(' ').slice(0, 24) || `第 ${index + 1} 首`
+        };
     }
 
     function detectSongs(slides) {
+        if (!slides.length) return [];
         const groups = [];
-        let currentGroup = [];
-
+        let start = 0;
+        let hasTitle = isLikelyTitleSlide(slides, 0);
+        let hasPriorCounter = false;
         slides.forEach((slide, index) => {
-            const hasPriorCounter = currentGroup.some(item => item.pageCounter);
             const counterRestarts = slide.pageCounter?.current === 1 && hasPriorCounter;
-            const titleStartsSong = currentGroup.length >= 2 && isLikelyTitleSlide(slides, index);
-            const startsNewSong = counterRestarts || titleStartsSong;
-            if (startsNewSong) {
-                groups.push(currentGroup);
-                currentGroup = [];
+            const titleStartsSong = index - start >= 2 && isLikelyTitleSlide(slides, index, start);
+            if (counterRestarts || titleStartsSong) {
+                groups.push(buildSong(slides.slice(start, index), groups.length, { hasTitle }));
+                start = index;
+                hasTitle = titleStartsSong;
+                hasPriorCounter = false;
             }
-            currentGroup.push(slide);
+            hasPriorCounter ||= Boolean(slide.pageCounter);
         });
-        if (currentGroup.length) groups.push(currentGroup);
-
-        const detectedGroups = groups.length > 1 ? groups : splitByBackground(slides);
-        return detectedGroups.map((songSlides, index) => ({
-            index,
-            slides: songSlides,
-            contentSlides: isLikelyTitleSlide(songSlides, 0) ? songSlides.slice(1) : songSlides,
-            title: isLikelyTitleSlide(songSlides, 0) ? songSlides[0].lines.join(' ') : '',
-            startSlide: songSlides[0].index,
-            endSlide: songSlides[songSlides.length - 1].index,
-            preview: songSlides[0].lines.join(' ').slice(0, 24) || `第 ${index + 1} 首`
-        }));
+        groups.push(buildSong(slides.slice(start), groups.length, { hasTitle }));
+        if (groups.length > 1) return groups;
+        return splitByBackground(slides).map((songSlides, index) => buildSong(songSlides, index));
     }
 
     function normalizeForComparison(text) {
@@ -477,6 +508,10 @@
         groups.forEach((group, groupIndex) => {
             group.forEach(key => groupByKey.set(key, groupIndex));
         });
+        const slideIndicesByGroup = groups.map(() => []);
+        rawBlocks.forEach((block, index) => {
+            slideIndicesByGroup[groupByKey.get(sequence[index])].push(block.slideIndex);
+        });
         const performanceSequence = sequence
             .map(key => groupByKey.get(key))
             .filter((groupIndex, index, items) => index === 0 || groupIndex !== items[index - 1]);
@@ -496,6 +531,7 @@
         if (!hasRepeatedGroup && groups.length > 1) {
             groups.splice(0, groups.length, firstAppearance);
             repeats.splice(0, repeats.length, 1);
+            slideIndicesByGroup.splice(0, slideIndicesByGroup.length, rawBlocks.map(block => block.slideIndex));
         }
 
         let prechorusIndex = -1;
@@ -545,12 +581,14 @@
             const section = {
                 label,
                 lines: mergeLineSequences(lineGroups),
+                slideIndices: slideIndicesByGroup[index],
                 repeatCount: repeats[index]
             };
 
             if (isVerse && verseNumber > 8) {
                 const verseEight = sections.find(item => item.label === '[8]');
                 verseEight.lines = mergeLineSequences([verseEight.lines, section.lines]);
+                verseEight.slideIndices.push(...section.slideIndices);
                 verseEight.repeatCount = Math.max(verseEight.repeatCount, section.repeatCount);
             } else {
                 sections.push(section);
@@ -572,6 +610,8 @@
         extractTextLines,
         parsePptxBytes,
         parsePptxFile,
+        stripPerformanceCue,
+        buildSong,
         detectSongs,
         consolidateSong,
         normalizeForComparison,

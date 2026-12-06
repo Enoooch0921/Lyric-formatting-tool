@@ -26,6 +26,15 @@ test('automatic mode retains existing verse/chorus inference using the full perf
     assert.equal(result.mode, 'auto');
     assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[chorus]']);
     assert.deepEqual(result.sections.map(item => item.lines), [a, b]);
+    assert.deepEqual(result.sections.map(item => item.slideIndices), [[2, 4], [3, 5, 6, 7]]);
+});
+
+test('removes marked performance arrows without removing other numbers', () => {
+    const source = slides([['在晨光中同行↑2', '沿著海岸行走 ↓ 3', '這條道路7', '三點鐘3.5', '↑2']]);
+    const result = consolidateSlides(source);
+    assert.deepEqual(result.sections[0].lines, ['在晨光中同行', '沿著海岸行走', '這條道路7', '三點鐘3.5']);
+    assert.match(result.warnings.join(' '), /投影片 2/);
+    assert.equal(source[0].lines[0], '在晨光中同行↑2');
 });
 
 test('two-page rule creates four stanzas after removing the consecutive ending copy', () => {
@@ -106,6 +115,30 @@ test('reference comparison ignores punctuation and line wrapping, preserving sou
     assert.equal(result.mode, 'reference');
     assert.deepEqual(result.sections[0].lines, original);
     assert.doesNotMatch(result.warnings.join(' '), /字詞差異/);
+});
+
+test('complete reference sections resolve shared pages in order and preserve intentional wording changes', () => {
+    const refrain = ['迎接清晨的光', '同行直到深夜'];
+    const verse = [...refrain, refrain[0], '同行經過深夜'];
+    const middle = ['穿過安靜的城市', '呼吸新的空氣', '沿著長長的海岸', '迎向遠方的風'];
+    const chorus = [middle.slice(0, 2).join(''), middle.slice(2, 4).join(''), ...refrain];
+    const referenceText = ['[1]', ...verse, '[chorus]', ...chorus].join('\n');
+    const source = slides([
+        [...verse.slice(0, 3), `${verse[3]}2`], middle, [refrain[0], `${refrain[1]}↑2`],
+        middle, [refrain[0], `${refrain[1]}↓3`], [`${refrain[1]}3`, refrain[1]]
+    ]);
+    const result = consolidateSlides(source, { referenceText, useReferenceLineBreaks: true });
+    assert.equal(result.mode, 'reference');
+    assert.deepEqual(result.sections.map(section => section.label), ['[1]', '[chorus]']);
+    assert.deepEqual(result.sections.map(section => section.lines), [verse, chorus]);
+    assert.deepEqual(result.sections.map(section => section.slideIndices), [[2], [3, 4, 5, 6, 7]]);
+    assert.match(result.warnings.join(' '), /移除句尾數字提示.*投影片 2、7/);
+    assert.match(result.warnings.join(' '), /重唱已對應段落的尾句/);
+
+    const differentEnding = slides([[...verse], middle, refrain, ['另一句實際演唱的尾聲']]);
+    const fallback = consolidateSlides(differentEnding, { referenceText, useReferenceLineBreaks: true });
+    assert.notEqual(fallback.mode, 'reference');
+    assert.match(fallback.text, /另一句實際演唱的尾聲/);
 });
 
 test('minor word differences are only reported, not substituted from the reference', () => {

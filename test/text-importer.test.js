@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { parseTextBytes, parseTextFile } = require('../text-importer.js');
+const { formatLyricsText } = require('../lyric-formatter.js');
 const parse = (text, name = 'songs.txt') => parseTextBytes(new TextEncoder().encode(text), name);
 
 // Synthetic text mirrors the supplied two-song layout without committing user lyrics.
@@ -88,4 +89,28 @@ test('File import reads the provided bytes and supports upper-case extensions', 
     const bytes = new TextEncoder().encode('Verse1\n歌詞一行');
     const result = await parseTextFile({ name: 'song.TXT', size: bytes.length, arrayBuffer: async () => bytes.buffer });
     assert.equal(result.songs[0].result.sections[0].lines[0], '歌詞一行');
+});
+
+test('round-trips EasySlides sections with a repeated lyric, wording variation and screen breaks', () => {
+    const verse = ['你是我的力量', '我願安靜等候', '你是我的力量', '我會安靜等候'];
+    const chorus = ['我要為你的作為歌唱', '我仍要仰望你的信實', '你是我的力量', '我願安靜等候'];
+    const original = '[1]\n' + verse.join('\n\n') + '\n[chorus]\n' + chorus.join('\n\n');
+    const result = parse(original, 'song.txt').songs[0].result;
+    assert.deepEqual(result.sections.map(section => section.label), ['[1]', '[chorus]']);
+    assert.deepEqual(result.sections.map(section => section.lines.filter(Boolean)), [verse, chorus]);
+    assert.equal(result.text, original);
+    assert.equal(formatLyricsText(result.text, 5, { preserveLineBreaks: true }), original);
+});
+
+test('does not treat an unstyled lyric after multiple display breaks as another song', () => {
+    const original = '[1]\n歌詞第一句\n\n\n歌詞第二句\n\n歌詞第三句\n\n\n歌詞第四句\n\n[chorus]\n副歌第一句';
+    const result = parse(original, 'song.txt');
+    assert.equal(result.songs.length, 1);
+    assert.equal(result.songs[0].result.text, original);
+});
+
+test('continues to recognize a plain text song title before an explicit verse reset', () => {
+    const original = '第一首歌名\n\n[1]\n這是第一首歌詞\n\n\n第二首歌名\n\n[1]\n這是第二首歌詞';
+    const result = parse(original);
+    assert.deepEqual(result.songs.map(song => song.title), ['第一首歌名', '第二首歌名']);
 });

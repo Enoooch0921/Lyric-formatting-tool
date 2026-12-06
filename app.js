@@ -1,0 +1,583 @@
+const pptInput = document.getElementById('pptInput');
+const pptDropZone = document.getElementById('pptDropZone');
+const pptDropText = document.getElementById('pptDropText');
+const pptStatus = document.getElementById('pptStatus');
+const songChoices = document.getElementById('songChoices');
+const importActions = document.getElementById('importActions');
+const fileWarnings = document.getElementById('fileWarnings');
+const inputLyrics = document.getElementById('inputLyrics');
+const outputLyrics = document.getElementById('outputLyrics');
+const wrapMode = document.getElementById('wrapMode');
+const charLimit = document.getElementById('charLimit');
+const copyBtn = document.getElementById('copyBtn');
+const copyStatus = document.getElementById('copyStatus');
+const undoBtn = document.getElementById('undoBtn');
+
+let detectedSongs = [];
+let originalDocumentText = '';
+let selectedFileName = '';
+let isFileParsing = false;
+
+const inputHistory = [];
+let editorState = { text: '', wrap: wrapMode.value, width: charLimit.value, replaceYou: false, replaceHe: false };
+let typingTimer = 0;
+let widthTimer = 0;
+let composingEditor = false;
+let editorDirty = false;
+let copyTimer = 0;
+let copying = false;
+
+function songOrdinal(index) {
+    return ['第一首', '第二首', '第三首', '第四首', '第五首', '第六首'][index] || `第 ${index + 1} 首`;
+}
+
+function setPptStatus(message, isError = false) {
+    pptStatus.textContent = message;
+    pptStatus.classList.toggle('is-error', isError);
+}
+
+function makeElement(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text) element.textContent = text;
+    return element;
+}
+
+function actionButton(text, handler, className = 'btn-outline') {
+    const button = makeElement('button', className, text);
+    button.type = 'button';
+    button.addEventListener('click', handler);
+    return button;
+}
+
+function labelControl(text, control) {
+    const label = makeElement('label', 'song-field');
+    label.append(makeElement('span', '', text), control);
+    return label;
+}
+
+function addOptions(select, entries) {
+    for (const [value, text] of entries) {
+        const option = makeElement('option', '', text);
+        option.value = value;
+        select.append(option);
+    }
+}
+
+function defaultDraft(song, result) {
+    if (!song.contentSlides) return result.text;
+    return result.sections.map(section =>
+        `${section.label}\n${section.lines.join('\n\n')}`).join('\n');
+}
+
+function prepareSong(song, sourceDescription, result) {
+    const prepared = { ...song, sourceDescription, result, referenceDraft: '', options: { pagesPerSection: 'auto', referenceText: '' } };
+    prepared.draft = defaultDraft(prepared, result);
+    return prepared;
+}
+
+function prepareSlideSong(song) {
+    const result = SlideSections.consolidateSlides(song.contentSlides);
+    return prepareSong(song, `投影片 ${song.startSlide}–${song.endSlide}`, result);
+}
+
+function draftWasEdited(song) {
+    return song.draft !== defaultDraft(song, song.result);
+}
+
+function confirmDraftChanges(songs, { includeSettings = false } = {}) {
+    const hasChanges = songs.some(song => draftWasEdited(song) ||
+        (includeSettings && (song.options.pagesPerSection !== 'auto' || song.options.referenceText || song.referenceDraft)));
+    const message = includeSettings
+        ? '這項操作會重建所選歌曲的預覽與分段設定。確定繼續？'
+        : '這項操作會重建歌詞預覽。確定捨棄預覽中的手動修改？';
+    return !hasChanges || confirm(message);
+}
+
+function makeSourcePages(song) {
+    const details = makeElement('details');
+    const summary = makeElement('summary', '', '查看來源投影片文字');
+    const list = makeElement('ol', 'source-pages');
+    details.append(summary, list);
+    details.addEventListener('toggle', () => {
+        if (!details.open || list.children.length) return;
+        for (const slide of song.slides) {
+            const page = makeElement('li');
+            page.append(
+                makeElement('small', '', `第 ${slide.index} 頁${song.hasTitle && slide === song.slides[0] ? '（歌名）' : ''} `),
+                document.createTextNode(slide.lines.join(' / '))
+            );
+            list.append(page);
+        }
+    });
+    return details;
+}
+
+function makeBoundaryControls(song, index) {
+    const details = makeElement('details');
+    const summary = makeElement('summary', '', '調整歌曲範圍');
+    const body = makeElement('div', 'song-boundaries');
+    const titleToggle = makeElement('input');
+    titleToggle.type = 'checkbox';
+    titleToggle.checked = song.hasTitle;
+    titleToggle.disabled = song.slides.length === 1;
+    titleToggle.addEventListener('change', () => {
+        if (!replaceSlideSongs(index, 1, [{ slides: song.slides, hasTitle: titleToggle.checked }], '已更新歌名頁設定。')) {
+            titleToggle.checked = song.hasTitle;
+        }
+    });
+    const titleLabel = makeElement('label');
+    titleLabel.append(titleToggle, document.createTextNode(' 第一張是歌名頁'));
+    const buttons = makeElement('div', 'song-actions');
+    if (index > 0 && detectedSongs[index - 1].slides) {
+        buttons.append(actionButton('與上一首合併', () => {
+            const previous = detectedSongs[index - 1];
+            replaceSlideSongs(index - 1, 2, [{ slides: [...previous.slides, ...song.slides], hasTitle: previous.hasTitle }], '已與上一首合併。');
+        }));
+    }
+
+    const firstSplit = song.hasTitle ? 2 : 1;
+    if (song.slides.length > firstSplit) {
+        const picker = makeElement('select');
+        addOptions(picker, song.slides.slice(firstSplit).map(slide =>
+            [slide.index, `第 ${slide.index} 頁｜${slide.lines[0].slice(0, 24)}`]));
+        const splitButton = actionButton('從選取頁另開一首', () => {
+            const start = song.slides.findIndex(slide => slide.index === Number(picker.value));
+            const newSongIndex = index + 1;
+            replaceSlideSongs(index, 1, [
+                { slides: song.slides.slice(0, start), hasTitle: song.hasTitle },
+                { slides: song.slides.slice(start) }
+            ], '已從選取頁另開一首。', newSongIndex);
+        });
+        buttons.append(labelControl('新歌起始頁', picker), splitButton);
+    }
+    body.append(titleLabel, buttons);
+    details.append(summary, body);
+    return details;
+}
+
+function replaceSlideSongs(index, count, replacements, message, focusIndex = index) {
+    if (!confirmDraftChanges(detectedSongs.slice(index, index + count), { includeSettings: true })) return false;
+    try {
+        const songs = replacements.map(({ slides, hasTitle }, offset) =>
+            prepareSlideSong(PptxLyricImporter.buildSong(slides, index + offset, { hasTitle })));
+        detectedSongs.splice(index, count, ...songs);
+        renderSongChoices(focusIndex, true);
+        setPptStatus(`${message} 目前共 ${detectedSongs.length} 首歌。`);
+        return true;
+    } catch (error) {
+        setPptStatus(error.message || '無法調整歌曲範圍，請重新選擇。', true);
+        return false;
+    }
+}
+
+function makeSlideOptions(song, meta, draft, reset, importButton) {
+    const options = makeElement('details');
+    const summary = makeElement('summary', '', '分段規則與參考歌詞');
+    const body = makeElement('div', 'reference-box');
+    const rule = makeElement('select');
+    addOptions(rule, [
+        ['auto', '自動分段'], ['1', '每 1 個歌詞頁一段'], ['2', '每 2 個歌詞頁一段'],
+        ['3', '每 3 個歌詞頁一段'], ['4', '每 4 個歌詞頁一段']
+    ]);
+    rule.value = song.options.pagesPerSection;
+
+    const reference = makeElement('textarea');
+    reference.maxLength = 20000;
+    reference.spellcheck = false;
+    reference.value = song.referenceDraft;
+    reference.addEventListener('input', () => { song.referenceDraft = reference.value; });
+    reference.placeholder = '[1]\n第一段歌詞\n\n[chorus]\n副歌歌詞…';
+    const error = makeElement('p', 'ppt-status is-error song-rule-notice');
+    error.setAttribute('role', 'alert');
+
+    function applyOptions(next) {
+        if (!confirmDraftChanges([song])) {
+            rule.value = song.options.pagesPerSection;
+            return;
+        }
+        try {
+            song.result = SlideSections.consolidateSlides(song.contentSlides, next);
+            song.options = next;
+            song.draft = defaultDraft(song, song.result);
+            draft.value = song.draft;
+            reset.hidden = true;
+            importButton.disabled = !song.draft.trim();
+            updateSongMeta(song, meta);
+            updateSourceNote(song, draft);
+            error.textContent = '';
+        } catch (problem) {
+            rule.value = song.options.pagesPerSection;
+            error.textContent = problem.message;
+        }
+    }
+
+    rule.addEventListener('change', () => applyOptions({ ...song.options, pagesPerSection: rule.value }));
+    body.append(
+        labelControl('分段規則', rule),
+        labelControl('參考歌詞（選填）', reference),
+        makeElement('p', 'ppt-import-helper', '保留投影片用字。內容比對一致時，沿用參考歌詞的換行。'),
+        actionButton('套用參考歌詞', () =>
+            applyOptions({ ...song.options, referenceText: reference.value, useReferenceLineBreaks: true })),
+        error
+    );
+    options.append(summary, body);
+    return options;
+}
+
+function updateSourceNote(song, draft) {
+    if (!song.contentSlides) return;
+    const note = draft.closest('.song-panel').querySelector('.draft-source-note');
+    const sections = song.result.sections.map(section => {
+        const pages = [...new Set(section.slideIndices || [])];
+        return pages.length ? `${section.label} 第 ${pages.join('、')} 頁` : section.label;
+    }).join('；');
+    note.textContent = `辨識來源 ${sections}`;
+    const warning = draft.closest('.song-panel').querySelector('.draft-warnings');
+    warning.textContent = (song.result.warnings || []).join(' ');
+}
+
+function updateSongMeta(song, meta) {
+    const state = draftWasEdited(song) ? '已手動調整' : `${song.result.sections.length} 段`;
+    meta.textContent = `${song.sourceDescription}・${state}`;
+}
+
+function renderSongChoices(activeIndex = 0, focusSummary = false) {
+    const cards = detectedSongs.map((song, index) => {
+        const card = makeElement('details', 'song-choice');
+        card.name = 'import-song';
+        card.open = index === activeIndex;
+        const summary = makeElement('summary', 'song-summary');
+        const title = song.title || song.preview.split('\n')[0].slice(0, 24) || songOrdinal(index);
+        const meta = makeElement('span', 'song-choice-meta');
+        updateSongMeta(song, meta);
+        summary.append(makeElement('span', 'song-choice-title', title), meta);
+
+        const panel = makeElement('div', 'song-panel');
+        const draft = makeElement('textarea', 'song-edit');
+        draft.spellcheck = false;
+        draft.value = song.draft;
+        const reset = actionButton('回復辨識結果', () => {
+            if (!confirmDraftChanges([song])) return;
+            song.draft = defaultDraft(song, song.result);
+            draft.value = song.draft;
+            draft.focus();
+            reset.hidden = true;
+            importButton.disabled = false;
+            updateSongMeta(song, meta);
+            setPptStatus('已回復辨識結果。');
+        });
+        reset.hidden = !draftWasEdited(song);
+        const importButton = actionButton('匯入這首歌', () => importDetectedSong(index), 'btn-primary');
+        importButton.disabled = !song.draft.trim();
+        draft.addEventListener('input', () => {
+            song.draft = draft.value;
+            reset.hidden = !draftWasEdited(song);
+            importButton.disabled = !song.draft.trim();
+            updateSongMeta(song, meta);
+        });
+        const actions = makeElement('div', 'song-actions');
+        actions.append(importButton, reset);
+        panel.append(labelControl('歌詞預覽（可編輯）', draft), actions);
+        if (song.contentSlides) {
+            const note = makeElement('p', 'song-choice-meta song-rule-notice draft-source-note');
+            const warning = makeElement('p', 'ppt-import-helper song-rule-notice draft-warnings');
+            warning.setAttribute('role', 'status');
+            panel.append(
+                makeElement('p', 'ppt-import-helper song-rule-notice', '調整段落標記與換行，空白行代表換頁。'),
+                note, warning, makeBoundaryControls(song, index), makeSourcePages(song),
+                makeSlideOptions(song, meta, draft, reset, importButton)
+            );
+            updateSourceNote(song, draft);
+        }
+        card.append(summary, panel);
+        return card;
+    });
+    songChoices.replaceChildren(...cards);
+    songChoices.hidden = false;
+    document.getElementById('importAllBtn').hidden = detectedSongs.length < 2;
+    document.getElementById('importOriginalBtn').hidden = !originalDocumentText;
+    importActions.hidden = detectedSongs.length < 2 && !originalDocumentText;
+    if (focusSummary) cards[activeIndex]?.querySelector('summary').focus();
+}
+
+async function readImport(file) {
+    if (/\.docx$/i.test(file.name)) {
+        const data = await DocxLyricImporter.parseDocxFile(file);
+        return {
+            songs: DocxLyricImporter.detectSongs(data.paragraphs).map(song => prepareSong(song,
+                `Word 文字段 ${song.startParagraph}–${song.endParagraph}`,
+                DocxLyricImporter.consolidateSong(song.paragraphs))),
+            text: data.paragraphs.map(paragraph => paragraph.lines.join('\n')).join('\n').trim(),
+            source: 'Word 文件',
+            warnings: data.warnings
+        };
+    }
+
+    if (/\.pptx?$/i.test(file.name)) {
+        const slides = /\.ppt$/i.test(file.name)
+            ? await PptLyricImporter.parsePptFile(file)
+            : await PptxLyricImporter.parsePptxFile(file);
+        return {
+            songs: PptxLyricImporter.detectSongs(slides).map(prepareSlideSong),
+            text: slides.map(slide => slide.lines.join('\n')).join('\n\n'),
+            source: `${slides.length} 張文字投影片`,
+            warnings: ['請核對自動辨識的歌名和段落。這裡可匯入可選取的投影片文字。']
+        };
+    }
+
+    if (/\.(txt|text|md|markdown|lrc|srt|vtt)$/i.test(file.name)) {
+        const data = await TextLyricImporter.parseTextFile(file);
+        return {
+            songs: data.songs.map(song => prepareSong(song, song.sourceDescription, song.result)),
+            text: data.text,
+            source: '文字檔',
+            warnings: data.warnings
+        };
+    }
+
+    throw new Error('請選擇 PPT、PPTX、DOCX、TXT、MD、LRC、SRT 或 VTT 檔案。舊版 DOC、RTF 可先另存成 DOCX 或 TXT。');
+}
+
+async function handleLyricFile(file) {
+    if (!file || isFileParsing) return;
+    isFileParsing = true;
+    pptDropZone.classList.add('is-loading');
+    pptDropZone.setAttribute('aria-busy', 'true');
+    pptInput.disabled = true;
+    pptDropText.textContent = `正在解析 ${file.name}…`;
+    setPptStatus('正在讀取歌詞與段落…');
+
+    try {
+        const data = await readImport(file);
+        if (!data.songs.length) throw new Error('找不到可匯入的歌詞。請檢查檔案是否包含可選取的文字。');
+        if (!confirmDraftChanges(detectedSongs, { includeSettings: true })) {
+            setPptStatus('已保留目前的歌曲。');
+            return;
+        }
+        detectedSongs = data.songs;
+        originalDocumentText = data.text;
+        selectedFileName = file.name;
+        fileWarnings.textContent = data.warnings.join(' ');
+        fileWarnings.hidden = !fileWarnings.textContent;
+        renderSongChoices();
+        setPptStatus(`已從${data.source}辨識出 ${detectedSongs.length} 首歌。`);
+    } catch (error) {
+        setPptStatus(error.message || '無法解析這份歌詞檔案。請重新選擇或另存成 TXT。', true);
+    } finally {
+        isFileParsing = false;
+        pptDropZone.classList.remove('is-loading');
+        pptDropZone.removeAttribute('aria-busy');
+        pptInput.disabled = false;
+        pptDropText.textContent = selectedFileName
+            ? `已選擇 ${selectedFileName}（可更換檔案）`
+            : '拖入或選擇歌詞檔案（文件最多 50 MB，文字檔最多 4 MB）';
+    }
+}
+
+function importDetectedSong(index) {
+    const song = detectedSongs[index];
+    if (song?.draft.trim()) importLyrics(song.draft, `已匯入${songOrdinal(index)}。`);
+}
+
+function importLyrics(text, message) {
+    if (inputLyrics.value.trim() && inputLyrics.value !== text &&
+        !confirm('確定用匯入內容取代目前的歌詞？可按「復原上一步」取回。')) return;
+    updateEditor({ text, wrap: 'preserve', replaceYou: false, replaceHe: false });
+    const activeSong = songChoices.querySelector('.song-choice[open]');
+    if (activeSong) activeSong.open = false;
+    setPptStatus(message);
+    inputLyrics.focus({ preventScroll: true });
+    inputLyrics.setSelectionRange(0, 0);
+    inputLyrics.scrollTop = 0;
+    outputLyrics.scrollTop = 0;
+    document.getElementById('editor').scrollIntoView({ block: 'start' });
+}
+
+function importAllSongs() {
+    const songs = detectedSongs.filter(song => song.draft.trim());
+    if (!songs.length) return;
+    const text = songs.map((song, index) =>
+        `${song.title || songOrdinal(index)}\n\n${song.draft}`).join('\n\n\n');
+    importLyrics(text, `已匯入 ${songs.length} 首歌，以歌名分隔。`);
+}
+
+function importOriginalDocument() {
+    if (originalDocumentText) importLyrics(originalDocumentText, '已匯入整份原文。');
+}
+
+pptInput.addEventListener('change', event => {
+    handleLyricFile(event.target.files[0]);
+    event.target.value = '';
+});
+
+for (const eventName of ['dragenter', 'dragover', 'dragleave', 'drop']) {
+    pptDropZone.addEventListener(eventName, event => {
+        event.preventDefault();
+        pptDropZone.classList.toggle('is-dragging', eventName === 'dragenter' || eventName === 'dragover');
+        if (eventName === 'drop') handleLyricFile(event.dataTransfer.files[0]);
+    });
+}
+
+function renderEditor() {
+    if (inputLyrics.value !== editorState.text) inputLyrics.value = editorState.text;
+    wrapMode.value = editorState.wrap;
+    charLimit.value = editorState.width;
+    charLimit.disabled = editorState.wrap === 'preserve';
+    document.getElementById('widthControl').hidden = charLimit.disabled;
+    document.getElementById('replaceYouBtn').setAttribute('aria-pressed', editorState.replaceYou);
+    document.getElementById('replaceHeBtn').setAttribute('aria-pressed', editorState.replaceHe);
+    undoBtn.disabled = inputHistory.length === 0;
+    let text = editorState.text;
+    if (editorState.replaceYou) text = text.replaceAll('你', '祢');
+    if (editorState.replaceHe) text = text.replaceAll('他', '祂');
+    outputLyrics.value = LyricFormatter.formatLyricsText(text, editorState.width, {
+        preserveLineBreaks: editorState.wrap === 'preserve'
+    });
+    copyBtn.disabled = copying || !outputLyrics.value.trim();
+}
+
+function clearCopyFeedback() {
+    clearTimeout(copyTimer);
+    copyBtn.removeAttribute('data-copied');
+    copyStatus.textContent = '';
+    copyStatus.classList.remove('is-error');
+}
+
+function rememberEditor() {
+    inputHistory.push(editorState);
+    if (inputHistory.length > 20) inputHistory.shift();
+}
+
+function updateEditor(changes, { group = false } = {}) {
+    if (Object.keys(changes).every(key => changes[key] === editorState[key])) return;
+    if (!group || !typingTimer) rememberEditor();
+    clearTimeout(typingTimer);
+    typingTimer = group ? setTimeout(() => { typingTimer = 0; }, 400) : 0;
+    editorState = { ...editorState, ...changes };
+    editorDirty = Boolean(editorState.text.trim());
+    clearCopyFeedback();
+    renderEditor();
+}
+
+function formatLyrics() {
+    const changes = { text: inputLyrics.value, width: charLimit.value, wrap: wrapMode.value };
+    updateEditor(changes);
+    renderEditor();
+}
+
+function undoLastChange() {
+    if (!inputHistory.length) return;
+    clearTimeout(typingTimer);
+    clearTimeout(widthTimer);
+    typingTimer = 0;
+    editorState = inputHistory.pop();
+    editorDirty = Boolean(editorState.text.trim());
+    clearCopyFeedback();
+    renderEditor();
+}
+
+inputLyrics.addEventListener('compositionstart', () => { composingEditor = true; });
+inputLyrics.addEventListener('compositionend', () => {
+    composingEditor = false;
+    updateEditor({ text: inputLyrics.value }, { group: true });
+});
+inputLyrics.addEventListener('input', event => {
+    if (!composingEditor && !event.isComposing) updateEditor({ text: inputLyrics.value }, { group: true });
+});
+wrapMode.addEventListener('change', () => updateEditor({ wrap: wrapMode.value, text: inputLyrics.value }));
+charLimit.addEventListener('input', () => {
+    clearTimeout(widthTimer);
+    const width = charLimit.value;
+    if (width && charLimit.validity.valid) {
+        widthTimer = setTimeout(() => updateEditor({ width, text: inputLyrics.value }, { group: true }), 120);
+    }
+});
+charLimit.addEventListener('change', () => {
+    clearTimeout(widthTimer);
+    const width = String(Math.min(40, Math.max(5, Number.parseInt(charLimit.value, 10) || 13)));
+    updateEditor({ width, text: inputLyrics.value });
+    charLimit.value = width;
+});
+
+function keepChineseOnly() {
+    filterByLanguage('chinese', '中文');
+}
+
+function keepEnglishOnly() {
+    filterByLanguage('english', '英文');
+}
+
+function filterByLanguage(language, label) {
+    const result = LyricFormatter.filterLyricsByLanguage(inputLyrics.value, language);
+    if (!result.removedLines.length) {
+        alert(`沒有找到可移除的非${label}行。`);
+        return;
+    }
+
+    const sample = result.removedLines.slice(0, 5).map(item => `第 ${item.lineNumber} 行：${item.text}`).join('\n');
+    const more = result.removedLines.length > 5 ? '\n…' : '';
+    if (confirm(`確定移除這 ${result.removedLines.length} 行？\n\n${sample}${more}`)) {
+        updateEditor({ text: result.text });
+    }
+}
+
+function keepOddLines() {
+    const result = LyricFormatter.keepOddContentLines(inputLyrics.value);
+    if (!result.removedLines.length) {
+        alert('沒有找到可移除的雙數內容行。');
+        return;
+    }
+    if (confirm(`確定移除每個段落內的雙數內容行？共 ${result.removedLines.length} 行，可復原。`)) {
+        updateEditor({ text: result.text });
+    }
+}
+
+function toggleReplacement(from) {
+    const key = from === '你' ? 'replaceYou' : 'replaceHe';
+    updateEditor({ [key]: !editorState[key], text: inputLyrics.value });
+}
+
+function clearAll() {
+    if (inputLyrics.value.trim() && confirm('確定清空編輯區的歌詞？可按「復原上一步」取回。')) {
+        updateEditor({ text: '', replaceYou: false, replaceHe: false });
+    }
+}
+
+async function copyToClipboard() {
+    if (copying) return;
+    formatLyrics();
+    const text = outputLyrics.value;
+    if (!text.trim()) return;
+
+    copying = true;
+    clearCopyFeedback();
+    copyBtn.disabled = true;
+    copyBtn.setAttribute('aria-busy', 'true');
+    copyStatus.textContent = '複製中…';
+    try {
+        await navigator.clipboard.writeText(text);
+        if (text === outputLyrics.value) {
+            editorDirty = false;
+            copyBtn.setAttribute('data-copied', '');
+            copyStatus.textContent = '已複製';
+            copyTimer = setTimeout(clearCopyFeedback, 1800);
+        } else {
+            copyStatus.textContent = '歌詞已更新，請再按一次複製。';
+        }
+    } catch {
+        copyStatus.textContent = '已選取結果，請手動複製。';
+        copyStatus.classList.add('is-error');
+        outputLyrics.focus();
+        outputLyrics.select();
+    } finally {
+        copying = false;
+        copyBtn.removeAttribute('aria-busy');
+        copyBtn.disabled = !outputLyrics.value.trim();
+    }
+}
+
+window.addEventListener('beforeunload', event => {
+    if (editorDirty || detectedSongs.some(draftWasEdited)) event.preventDefault();
+});
+renderEditor();

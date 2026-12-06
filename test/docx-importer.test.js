@@ -130,3 +130,13 @@ test('rejects unsupported, corrupt, empty and oversized files with useful errors
     assert.throws(() => parse(''), /找不到可匯入/);
     assert.throws(() => parse(p('x'.repeat(4 * 1024 * 1024))), /文字資料過大/);
 });
+
+test('keeps blank screens and repeated lines within an explicitly labeled Word stanza', () => {
+    const result = sections([p('[1]'), p('我的依靠'), p(), p('我的盼望'), p(), p('我的依靠'),
+        p('[chorus]'), p('在我心中'), p(), p('我的依靠')].join(''));
+    assert.deepEqual(result.sections.map(({ label, lines }) => [label, lines]), [
+        ['[1]', ['我的依靠', '', '我的盼望', '', '我的依靠']],
+        ['[chorus]', ['在我心中', '', '我的依靠']]
+    ]);
+    assert.equal(result.text, '[1]\n我的依靠\n\n我的盼望\n\n我的依靠\n[chorus]\n在我心中\n\n我的依靠');
+});
