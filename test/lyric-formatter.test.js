@@ -169,7 +169,7 @@ test('wrap mode fits unspaced Chinese lines without adding spaces to their lyric
 
 test('keeps recognized EasySlides headings out of the displayed lyrics', () => {
     assert.equal(formatLyricsText('Intro\n引言\nChorus 2\n下一段\n[PreChorus3]\n三唱\n[Bridge 4]\n四唱\nTag\n再唱\nEnding\n末句', 13),
-        '[intro]\n引言\n\n[chorus2]\n下一段\n\n[prechorus3]\n三唱\n\n[bridge4]\n四唱\n\n[tag]\n再唱\n\n[ending]\n末句');
+        '引言\n\n[chorus2]\n下一段\n\n[prechorus3]\n三唱\n\n[bridge4]\n四唱\n\n[tag]\n再唱\n\n[ending]\n末句');
     assert.equal(parseSectionLine('Tag me later'), null);
     assert.equal(parseSectionLine('Ending with praise'), null);
 });
@@ -184,10 +184,15 @@ test('typed shortcuts work when written directly before Chinese lyrics', () => {
 
 test('Chinese EasySlides labels work in the editor without eating lyrics that start with 一', () => {
     assert.equal(formatLyricsText('一、主啊\n(二)讚美\n第三段 恩典\n主歌四:平安\n副歌:哈利路亞\n前副歌\n橋段 祢是\n前奏\n結尾', 13),
-        '[1]\n主啊\n\n[2]\n讚美\n\n[3]\n恩典\n\n[4]\n平安\n\n[chorus]\n哈利路亞\n\n[prechorus]\n[bridge]\n祢是\n\n[intro]\n[ending]');
+        '[1]\n主啊\n\n[2]\n讚美\n\n[3]\n恩典\n\n[4]\n平安\n\n[chorus]\n哈利路亞\n\n[prechorus]\n[bridge]\n祢是\n\n[ending]');
     assert.equal(formatLyricsText('一生跟隨祢\n第一次\n副歌哈利', 13), '一生跟隨祢\n\n第一次\n\n副歌哈利');
 });
 
 test('a bilingual label pair such as Chorus then 副歌 yields one EasySlides label', () => {
     assert.equal(formatLyricsText('Chorus\n副歌\n哈利路亞\nVerse 2\n第二段\n恩典', 13), '[chorus]\n哈利路亞\n\n[2]\n恩典');
+});
+
+test('EasySlides has no intro section, so Intro and 前奏 headings are dropped', () => {
+    assert.equal(formatLyricsText('Intro\n[intro]\n前奏\n[1]\n主啊', 13), '[1]\n主啊');
+    assert.equal(formatLyricsText('Intro\n[intro]\n前奏\n[1]\n主啊', 13, { preserveLineBreaks: true }), '[1]\n主啊');
 });

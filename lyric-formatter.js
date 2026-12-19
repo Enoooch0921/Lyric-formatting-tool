@@ -198,8 +198,10 @@
 
             const section = parseSectionLine(normalizedLine, { allowCompactShortcuts: true });
             const content = cleanLyricContent(section ? section.content : normalizedLine);
+            // EasySlides has no intro section, so an Intro or 前奏 heading is dropped from the output.
+            const label = section && section.label !== '[intro]' ? section.label : '';
             // Skip a repeated label on the next line (e.g. "Chorus" then "副歌") to avoid an empty section.
-            if (section && formattedLines[formattedLines.length - 1] !== section.label) formattedLines.push(section.label);
+            if (label && formattedLines[formattedLines.length - 1] !== label) formattedLines.push(label);
             if (!content) continue;
 
             if (preserveLineBreaks) {
