@@ -38,9 +38,24 @@
         };
     }
 
-    function parseSectionLine(line) {
+    // Typed shortcuts such as "c哈利路亞", "p前副歌", "v1主啊" or "1主啊": a tag directly
+    // followed by Chinese lyrics, without a space. Only used for text typed in the editor.
+    function parseCompactShortcut(normalized) {
+        const match = normalized.match(/^(?:v(?:erse)?\s*([1-8])|([1-8])|([cbp]))(?=[\p{Script=Han}\u3100-\u312f])(.*)$/iu);
+        if (!match) return null;
+        if (match[1] || match[2]) return makeSection(match[1] || match[2], match[4]);
+        const tag = match[3].toLowerCase();
+        return makeSection(tag === 'c' ? 'chorus' : tag === 'b' ? 'bridge' : 'prechorus', match[4]);
+    }
+
+    function parseSectionLine(line, { allowCompactShortcuts = false } = {}) {
         const normalized = normalizeLine(line);
         if (!normalized) return null;
+
+        if (allowCompactShortcuts) {
+            const compact = parseCompactShortcut(normalized);
+            if (compact) return compact;
+        }
 
         let match = normalized.match(/^\[\s*([1-8])\s*\]\s*(?:[:.]\s*)?(.*)$/);
         if (match) return makeSection(match[1], match[2]);
@@ -160,7 +175,7 @@
                 continue;
             }
 
-            const section = parseSectionLine(normalizedLine);
+            const section = parseSectionLine(normalizedLine, { allowCompactShortcuts: true });
             const content = cleanLyricContent(section ? section.content : normalizedLine);
             if (section) formattedLines.push(section.label);
             if (!content) continue;
@@ -177,7 +192,7 @@
 
     function classifyLyricLine(line) {
         if (!line.trim()) return 'blank';
-        if (parseSectionLine(line)) return 'section';
+        if (parseSectionLine(line, { allowCompactShortcuts: true })) return 'section';
 
         const hasChinese = /[\p{Script=Han}\u3100-\u312f\u31a0-\u31bf]/u.test(line);
         const hasEnglish = /\p{Script=Latin}/u.test(line);
@@ -217,7 +232,7 @@
         let contentCounter = 0;
 
         const keptLines = inputLyrics.split('\n').filter((line, index) => {
-            if (!line.trim() || parseSectionLine(line)) {
+            if (!line.trim() || parseSectionLine(line, { allowCompactShortcuts: true })) {
                 contentCounter = 0;
                 return true;
             }

@@ -173,3 +173,11 @@ test('keeps recognized EasySlides headings out of the displayed lyrics', () => {
     assert.equal(parseSectionLine('Tag me later'), null);
     assert.equal(parseSectionLine('Ending with praise'), null);
 });
+
+test('typed shortcuts work when written directly before Chinese lyrics', () => {
+    assert.equal(formatLyricsText('v1主啊我要讚美你\nc哈利路亞\nP前副歌\nb橋段\n2第二段', 13),
+        '[1]\n主啊我要讚美你\n\n[chorus]\n哈利路亞\n\n[prechorus]\n前副歌\n\n[bridge]\n橋段\n\n[2]\n第二段');
+    assert.equal(formatLyricsText('Come to me\nBe still', 13), 'Come to me\n\nBe still');
+    // Importers stay strict so slide text such as "3天" is not mistaken for a verse tag.
+    assert.equal(parseSectionLine('c哈利路亞'), null);
+});

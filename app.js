@@ -383,7 +383,7 @@ function importDetectedSong(index) {
 function importLyrics(text, message) {
     if (inputLyrics.value.trim() && inputLyrics.value !== text &&
         !confirm('確定用匯入內容取代目前的歌詞？可按「復原上一步」取回。')) return;
-    updateEditor({ text, wrap: 'preserve', replaceYou: false, replaceHe: false });
+    updateEditor({ text, replaceYou: false, replaceHe: false });
     const activeSong = songChoices.querySelector('.song-choice[open]');
     if (activeSong) activeSong.open = false;
     setPptStatus(message);
