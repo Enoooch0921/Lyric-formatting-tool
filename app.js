@@ -371,7 +371,7 @@ async function handleLyricFile(file) {
         pptInput.disabled = false;
         pptDropText.textContent = selectedFileName
             ? `已選擇 ${selectedFileName}（可更換檔案）`
-            : '拖入或選擇歌詞檔案（文件最多 50 MB，文字檔最多 4 MB）';
+            : '拖入歌詞檔，或點此選擇（PPT、Word、TXT）';
     }
 }
 
@@ -581,3 +581,9 @@ window.addEventListener('beforeunload', event => {
     if (editorDirty || detectedSongs.some(draftWasEdited)) event.preventDefault();
 });
 renderEditor();
+
+// Close the "更多工具" menu after choosing a tool or clicking elsewhere.
+document.addEventListener('click', event => {
+    const menu = document.querySelector('.more-tools');
+    if (menu?.open && (!menu.contains(event.target) || event.target.closest('.tools-menu button'))) menu.open = false;
+});
