@@ -587,3 +587,24 @@ document.addEventListener('click', event => {
     const menu = document.querySelector('.more-tools');
     if (menu?.open && (!menu.contains(event.target) || event.target.closest('.tools-menu button'))) menu.open = false;
 });
+
+// One-click paste: replaces the lyrics with the clipboard text (undo with 復原).
+async function pasteFromClipboard() {
+    const status = document.getElementById('pasteStatus');
+    status.classList.remove('is-error');
+    try {
+        const text = await navigator.clipboard.readText();
+        if (!text.trim()) {
+            status.textContent = '剪貼簿是空的';
+            return;
+        }
+        updateEditor({ text, replaceYou: false, replaceHe: false });
+        status.textContent = '';
+        inputLyrics.scrollTop = 0;
+        outputLyrics.scrollTop = 0;
+    } catch {
+        status.textContent = '請允許瀏覽器讀取剪貼簿，或按 Ctrl+V';
+        status.classList.add('is-error');
+        inputLyrics.focus();
+    }
+}

@@ -9,15 +9,16 @@
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --primary: #4F46E5; /* Indigo 600 */
-            --primary-hover: #4338ca;
-            --secondary: #64748b; /* Slate 500 */
-            --success: #047857;
-            --danger: #b91c1c;
-            --bg-color: #f1f5f9; /* Slate 100 */
+            /* Warm paper and ink: calm, neutral, easy on the eyes. */
+            --primary: #1f1e1c;
+            --primary-hover: #3a3833;
+            --secondary: #6e6a62;
+            --success: #2e5e4e;
+            --danger: #a33a2b;
+            --bg-color: #f4f2ed;
             --card-bg: #ffffff;
-            --text-main: #1e293b;
-            --border-color: #e2e8f0;
+            --text-main: #1f1e1c;
+            --border-color: #e3dfd6;
         }
 
         * {
@@ -74,7 +75,7 @@
         .card {
             background: var(--card-bg);
             border-radius: 12px;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            box-shadow: 0 1px 2px rgba(31, 30, 28, 0.04);
             padding: 12px 16px;
             border: 1px solid var(--border-color);
         }
@@ -152,30 +153,30 @@
         .btn-primary {
             background-color: var(--primary);
             color: white;
-            box-shadow: 0 4px 6px -1px rgba(79, 70, 229, 0.3);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.12);
         }
-        .btn-primary:hover { background-color: var(--primary-hover); box-shadow: 0 6px 8px -1px rgba(79, 70, 229, 0.4); transform: translateY(-1px); }
+        .btn-primary:hover { background-color: var(--primary-hover); box-shadow: 0 6px 8px -1px rgba(0, 0, 0, 0.18); transform: translateY(-1px); }
 
         .btn-outline {
             background-color: white;
             border: 1px solid var(--border-color);
             color: var(--text-main);
         }
-        .btn-outline:hover { background-color: var(--bg-color); border-color: #cbd5e1; }
-        .btn-outline[aria-pressed="true"] { background: #e0e7ff; border-color: #a5b4fc; color: #3730a3; }
+        .btn-outline:hover { background-color: var(--bg-color); border-color: #d3cec3; }
+        .btn-outline[aria-pressed="true"] { background: #ece8df; border-color: #c9c3b6; color: #1f1e1c; }
 
         .btn-soft {
-            background-color: #e0e7ff; /* Indigo 100 */
+            background-color: #ece8df; /* Indigo 100 */
             color: var(--primary);
         }
-        .btn-soft:hover { background-color: #c7d2fe; }
+        .btn-soft:hover { background-color: #e3ded3; }
 
         .btn-danger-ghost {
             background: transparent;
             color: var(--danger);
             border: 1px solid transparent;
         }
-        .btn-danger-ghost:hover { background: #fef2f2; border-color: #fecaca; }
+        .btn-danger-ghost:hover { background: #fbefec; border-color: #ebc9c1; }
 
         /* Toolbar: everything on one row */
         .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -248,9 +249,9 @@
             gap: 10px;
             min-height: 52px;
             padding: 10px 16px;
-            border: 2px dashed #a5b4fc;
+            border: 2px dashed #c9c3b6;
             border-radius: 10px;
-            background: #eef2ff;
+            background: #faf9f6;
             color: var(--primary);
             font-weight: 600;
             text-align: center;
@@ -261,7 +262,7 @@
         .ppt-drop-zone:focus-within,
         .ppt-drop-zone.is-dragging {
             border-color: var(--primary);
-            background: #e0e7ff;
+            background: #ece8df;
         }
 
         .ppt-drop-zone.is-loading {
@@ -294,11 +295,11 @@
         .song-choice {
             border: 1px solid var(--border-color);
             border-radius: 8px;
-            background: #f8fafc;
+            background: #faf9f6;
             min-width: 0;
         }
 
-        .song-choice[open] { border-color: #a5b4fc; }
+        .song-choice[open] { border-color: #c9c3b6; }
         .song-summary {
             cursor: pointer;
             display: grid;
@@ -348,7 +349,7 @@
         .song-field > span { font-weight: 600; }
         select {
             padding: 7px 10px;
-            border: 1px solid #cbd5e1;
+            border: 1px solid #d3cec3;
             border-radius: 6px;
             color: var(--text-main);
             background: white;
@@ -358,7 +359,7 @@
             width: 100%;
             min-height: 112px;
             padding: 10px 12px;
-            border: 1px solid #cbd5e1;
+            border: 1px solid #d3cec3;
             border-radius: 6px;
             resize: vertical;
             background: white;
@@ -406,7 +407,7 @@
         }
 
         .editor-header {
-            background: #f8fafc;
+            background: #faf9f6;
             padding: 8px 16px;
             min-height: 56px;
             border-bottom: 1px solid var(--border-color);
@@ -440,12 +441,12 @@
         .editor-box textarea:focus-visible { outline-offset: -3px; }
 
         textarea::placeholder {
-            color: #64748b;
+            color: #8a857b;
         }
 
         /* Output specific styles */
         #outputLyrics {
-            background-color: #f8fafc;
+            background-color: #faf9f6;
         }
 
         .btn-copy {
@@ -455,7 +456,15 @@
             font-weight: 700;
             padding: 8px 20px;
         }
-        .btn-copy:hover { background-color: #065f46; }
+        .btn-paste {
+            background: var(--primary);
+            color: white;
+            font-size: 1rem;
+            font-weight: 700;
+            padding: 8px 20px;
+        }
+        .btn-paste:hover { background: var(--primary-hover); }
+        .btn-copy:hover { background-color: #234a3d; }
         .copy-feedback { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
         .copy-status { font-size: .82rem; color: var(--secondary); }
         .copy-status.is-error { color: var(--danger); }
@@ -540,7 +549,14 @@
             <div class="editor-box">
                 <div class="editor-header">
                     <label class="editor-title" for="inputLyrics">原始歌詞</label>
-                    <a class="jump-to-output" href="#result">查看排版結果</a>
+                    <div class="copy-feedback">
+                        <a class="jump-to-output" href="#result">查看排版結果</a>
+                        <span class="copy-status" id="pasteStatus" role="status"></span>
+                        <button id="pasteBtn" type="button" class="btn-paste" onclick="pasteFromClipboard()">
+                            <svg aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>
+                            貼上
+                        </button>
+                    </div>
                 </div>
                 <textarea id="inputLyrics" name="inputLyrics" spellcheck="false" placeholder="貼上歌詞，段落前可加代號：&#10;&#10;1 主歌一　　2 主歌二&#10;c 副歌　　 p 前副歌　　b 橋段&#10;&#10;例如：&#10;1 主啊我要讚美祢&#10;c 哈利路亞"></textarea>
             </div>
@@ -563,13 +579,13 @@
     </div>
 
     <script src="vendor/fflate-0.8.2.min.js"></script>
-    <script src="lyric-formatter.js?v=20261219-2"></script>
-    <script src="pptx-importer.js?v=20261219-2"></script>
+    <script src="lyric-formatter.js?v=20261219-3"></script>
+    <script src="pptx-importer.js?v=20261219-3"></script>
     <script src="vendor/cfb-1.2.2.min.js"></script>
     <script src="ppt-importer.js"></script>
-    <script src="docx-importer.js?v=20261219-2"></script>
-    <script src="text-importer.js?v=20261219-2"></script>
-    <script src="slide-sections.js?v=20261219-2"></script>
-    <script src="app.js?v=20261219-2"></script>
+    <script src="docx-importer.js?v=20261219-3"></script>
+    <script src="text-importer.js?v=20261219-3"></script>
+    <script src="slide-sections.js?v=20261219-3"></script>
+    <script src="app.js?v=20261219-3"></script>
 </body>
 </html>
