@@ -345,7 +345,7 @@ async function handleLyricFile(file) {
     pptDropZone.classList.add('is-loading');
     pptDropZone.setAttribute('aria-busy', 'true');
     pptInput.disabled = true;
-    pptDropText.textContent = `正在解析 ${file.name}…`;
+    pptDropText.textContent = '解析中…';
     setPptStatus('正在讀取歌詞與段落…');
 
     try {
@@ -369,9 +369,7 @@ async function handleLyricFile(file) {
         pptDropZone.classList.remove('is-loading');
         pptDropZone.removeAttribute('aria-busy');
         pptInput.disabled = false;
-        pptDropText.textContent = selectedFileName
-            ? `已選擇 ${selectedFileName}（可更換檔案）`
-            : '拖入歌詞檔，或點此選擇（PPT、Word、TXT）';
+        pptDropText.textContent = '開啟歌詞檔';
     }
 }
 
@@ -411,13 +409,24 @@ pptInput.addEventListener('change', event => {
     event.target.value = '';
 });
 
-for (const eventName of ['dragenter', 'dragover', 'dragleave', 'drop']) {
-    pptDropZone.addEventListener(eventName, event => {
+// A lyric file can be dropped anywhere in the window.
+const draggingFiles = event => Array.from(event.dataTransfer?.types || []).includes('Files');
+for (const eventName of ['dragenter', 'dragover']) {
+    window.addEventListener(eventName, event => {
+        if (!draggingFiles(event)) return;
         event.preventDefault();
-        pptDropZone.classList.toggle('is-dragging', eventName === 'dragenter' || eventName === 'dragover');
-        if (eventName === 'drop') handleLyricFile(event.dataTransfer.files[0]);
+        document.body.classList.add('is-dragging-file');
     });
 }
+window.addEventListener('dragleave', event => {
+    if (!event.relatedTarget) document.body.classList.remove('is-dragging-file');
+});
+window.addEventListener('drop', event => {
+    if (!draggingFiles(event)) return;
+    event.preventDefault();
+    document.body.classList.remove('is-dragging-file');
+    handleLyricFile(event.dataTransfer.files[0]);
+});
 
 function renderEditor() {
     if (inputLyrics.value !== editorState.text) inputLyrics.value = editorState.text;
