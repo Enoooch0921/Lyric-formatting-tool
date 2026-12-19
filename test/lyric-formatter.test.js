@@ -67,8 +67,8 @@ test('maps Pro Chorus typo variants to prechorus', () => {
 });
 
 test('formats Verse and Verse Two as EasySlides sections and preserves inline lyrics', () => {
-    assert.equal(formatLyricsText('Verse\n第一段\nChorus\n副歌\nVerse Two\n第二段', 12),
-        '[1]\n第一段\n\n[chorus]\n副歌\n\n[2]\n第二段');
+    assert.equal(formatLyricsText('Verse\n主啊我讚美\nChorus\n哈利路亞\nVerse Two\n恩典夠用', 12),
+        '[1]\n主啊我讚美\n\n[chorus]\n哈利路亞\n\n[2]\n恩典夠用');
     for (const heading of ['[Verse] 第一段', 'ＶＥＲＳＥ：第一段', 'Verse One: 第一段']) {
         assert.deepEqual(parseSectionLine(heading), { label: '[1]', content: '第一段' });
     }
@@ -168,8 +168,57 @@ test('wrap mode fits unspaced Chinese lines without adding spaces to their lyric
 });
 
 test('keeps recognized EasySlides headings out of the displayed lyrics', () => {
-    assert.equal(formatLyricsText('Intro\n引言\nChorus 2\n下一段\n[PreChorus3]\n第三段\n[Bridge 4]\n第四段\nTag\n再唱\nEnding\n末句', 13),
-        '[intro]\n引言\n\n[chorus2]\n下一段\n\n[prechorus3]\n第三段\n\n[bridge4]\n第四段\n\n[tag]\n再唱\n\n[ending]\n末句');
+    assert.equal(formatLyricsText('Intro\n引言\nChorus 2\n下一段\n[PreChorus3]\n三唱\n[Bridge 4]\n四唱\nTag\n再唱\nEnding\n末句', 13),
+        '引言\n\n[chorus2]\n下一段\n\n[prechorus3]\n三唱\n\n[bridge4]\n四唱\n\n[tag]\n再唱\n\n[ending]\n末句');
     assert.equal(parseSectionLine('Tag me later'), null);
     assert.equal(parseSectionLine('Ending with praise'), null);
+});
+
+test('typed shortcuts work when written directly before Chinese lyrics', () => {
+    assert.equal(formatLyricsText('v1主啊我要讚美你\nc哈利路亞\nP前副歌\nb橋段\n2第二段', 13),
+        '[1]\n主啊我要讚美你\n\n[chorus]\n哈利路亞\n\n[prechorus]\n前副歌\n\n[bridge]\n橋段\n\n[2]\n第二段');
+    assert.equal(formatLyricsText('Come to me\nBe still', 13), 'Come to me\n\nBe still');
+    // Importers stay strict so slide text such as "3天" is not mistaken for a verse tag.
+    assert.equal(parseSectionLine('c哈利路亞'), null);
+});
+
+test('Chinese EasySlides labels work in the editor without eating lyrics that start with 一', () => {
+    assert.equal(formatLyricsText('一、主啊\n(二)讚美\n第三段 恩典\n主歌四:平安\n副歌:哈利路亞\n前副歌\n橋段 祢是\n前奏\n結尾', 13),
+        '[1]\n主啊\n\n[2]\n讚美\n\n[3]\n恩典\n\n[4]\n平安\n\n[chorus]\n哈利路亞\n\n[prechorus]\n[bridge]\n祢是\n\n[ending]');
+    assert.equal(formatLyricsText('一生跟隨祢\n第一次\n副歌哈利', 13), '一生跟隨祢\n\n第一次\n\n副歌哈利');
+});
+
+test('a bilingual label pair such as Chorus then 副歌 yields one EasySlides label', () => {
+    assert.equal(formatLyricsText('Chorus\n副歌\n哈利路亞\nVerse 2\n第二段\n恩典', 13), '[chorus]\n哈利路亞\n\n[2]\n恩典');
+});
+
+test('EasySlides has no intro section, so Intro and 前奏 headings are dropped', () => {
+    assert.equal(formatLyricsText('Intro\n[intro]\n前奏\n[1]\n主啊', 13), '[1]\n主啊');
+    assert.equal(formatLyricsText('Intro\n[intro]\n前奏\n[1]\n主啊', 13, { preserveLineBreaks: true }), '[1]\n主啊');
+});
+
+test('orphan protection keeps a short last Chinese word on the same line', () => {
+    assert.equal(formatLyricsText('我要一生一世讚美祢 哈利路亞', 13), '我要一生一世讚美祢 哈利路亞');
+    assert.equal(formatLyricsText('生命裡的每一天有新的恩典與慈愛', 13), '生命裡的每一天有新的恩典與慈愛');
+});
+
+test('repeat markers such as (x2), ×2, *2, 2x, (2次) and (重複) are removed', () => {
+    assert.equal(formatLyricsText('哈利路亞 (x2)\n讚美歸給祢 ×2\n讚美 *2\n祢配得 2x\n榮耀 (2次)\n平安 （重複）\nChorus x2\n恩典\nx2\n阿們 X3', 13),
+        '哈利路亞\n\n讚美歸給祢\n\n讚美\n\n祢配得\n\n榮耀\n\n平安\n\n[chorus]\n恩典\n\n阿們');
+    assert.equal(formatLyricsText('我要讚美祢2次\n5x5 很多', 13), '我要讚美祢2次\n\n5x5 很多');
+});
+
+test('full-width and other bracketed headings become EasySlides labels', () => {
+    assert.equal(formatLyricsText('【副歌】\n榮耀\n〔主歌二〕恩典\n【前副歌】x2\n平安\n(Chorus)\n「橋段」\n喜樂\n【結尾】\n阿們', 13),
+        '[chorus]\n榮耀\n\n[2]\n恩典\n\n[prechorus]\n平安\n\n[chorus]\n[bridge]\n喜樂\n\n[ending]\n阿們');
+    assert.equal(parseSectionLine('【副歌】').label, '[chorus]');
+    assert.equal(parseSectionLine('(祢是我的力量)'), null);
+    assert.equal(parseSectionLine('(C) 2020 Worship Music'), null);
+    assert.equal(formatLyricsText('【註】這是註解', 13), '註 這是註解');
+});
+
+test('headings from published lyrics map to EasySlides tags', () => {
+    const input = '[Verse]\n平安聖誕之夜\n\n[Chorus]\n獻上我敬拜\n\n[Rap]\n哈利路亞救主降臨\n\n[Interlude]\n\n[Outro]\n最後一句\n\nRefrain:\n再唱一次';
+    assert.equal(formatLyricsText(input, 13, { preserveLineBreaks: true }),
+        '[1]\n平安聖誕之夜\n\n[chorus]\n獻上我敬拜\n\n[bridge]\n哈利路亞救主降臨\n\n[ending]\n最後一句\n\n[chorus]\n再唱一次');
 });

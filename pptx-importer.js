@@ -359,16 +359,32 @@
         return normalizeForComparison(slide.lines.map(stripPerformanceCue).join(''));
     }
 
+    // Some decks repeat "歌名 1/2" on every slide. Use it as the title and keep it out of the lyrics.
+    function stripTitleCounters(slides) {
+        const pattern = /^(.{1,24}?)\s*(\d{1,2})\s*\/\s*(\d{1,2})$/;
+        const counts = new Map();
+        slides.forEach(slide => {
+            const prefixes = new Set(slide.lines.map(line => line.normalize('NFKC').trim().match(pattern)?.[1].trim()).filter(Boolean));
+            prefixes.forEach(prefix => counts.set(prefix, (counts.get(prefix) || 0) + 1));
+        });
+        const [title, count] = [...counts].sort((a, b) => b[1] - a[1])[0] || [];
+        if (!title || count * 2 < slides.length) return { slides, title: '' };
+        const isCounter = line => line.normalize('NFKC').trim().match(pattern)?.[1].trim() === title;
+        return { title, slides: slides.map(slide => ({ ...slide, lines: slide.lines.filter(line => !isCounter(line)) })) };
+    }
+
     function buildSong(slides, index, { hasTitle = isLikelyTitleSlide(slides, 0) } = {}) {
         const first = slides[0];
         const last = slides[slides.length - 1];
         hasTitle = Boolean(hasTitle && slides.length > 1);
+        const contentSlides = hasTitle ? slides.slice(1) : slides;
+        const counted = stripTitleCounters(contentSlides);
         return {
             index,
             slides,
-            contentSlides: hasTitle ? slides.slice(1) : slides,
+            contentSlides: counted.slides,
             hasTitle,
-            title: hasTitle ? first.lines.join(' ') : '',
+            title: hasTitle ? first.lines.join(' ') : counted.title,
             startSlide: first.index,
             endSlide: last.index,
             preview: first.lines.join(' ').slice(0, 24) || `第 ${index + 1} 首`

@@ -9,15 +9,16 @@
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --primary: #4F46E5; /* Indigo 600 */
-            --primary-hover: #4338ca;
-            --secondary: #64748b; /* Slate 500 */
-            --success: #047857;
-            --danger: #b91c1c;
-            --bg-color: #f1f5f9; /* Slate 100 */
+            /* Warm paper and ink: calm, neutral, easy on the eyes. */
+            --primary: #1f1e1c;
+            --primary-hover: #3a3833;
+            --secondary: #6e6a62;
+            --success: #2e5e4e;
+            --danger: #a33a2b;
+            --bg-color: #f4f2ed;
             --card-bg: #ffffff;
-            --text-main: #1e293b;
-            --border-color: #e2e8f0;
+            --text-main: #1f1e1c;
+            --border-color: #e3dfd6;
         }
 
         * {
@@ -45,7 +46,7 @@
             background-color: var(--bg-color);
             color: var(--text-main);
             margin: 0;
-            padding: 20px;
+            padding: 12px 20px 16px;
             line-height: 1.5;
         }
 
@@ -54,29 +55,28 @@
             margin: 0 auto;
             display: flex;
             flex-direction: column;
-            gap: 24px;
+            gap: 12px;
         }
 
         /* Header */
-        header {
-            text-align: center;
-            margin-bottom: 10px;
-        }
+        .app-header { display: flex; align-items: center; }
+        main.container { width: 100%; }
+        .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
         h1 {
             color: var(--primary);
             margin: 0;
             font-weight: 700;
-            font-size: 2rem;
-            letter-spacing: -0.025em;
+            font-size: 1.35rem;
+            letter-spacing: -0.01em;
         }
 
         /* Cards */
         .card {
             background: var(--card-bg);
             border-radius: 12px;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-            padding: 20px;
+            box-shadow: 0 1px 2px rgba(31, 30, 28, 0.04);
+            padding: 12px 16px;
             border: 1px solid var(--border-color);
         }
 
@@ -153,30 +153,46 @@
         .btn-primary {
             background-color: var(--primary);
             color: white;
-            box-shadow: 0 4px 6px -1px rgba(79, 70, 229, 0.3);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.12);
         }
-        .btn-primary:hover { background-color: var(--primary-hover); box-shadow: 0 6px 8px -1px rgba(79, 70, 229, 0.4); transform: translateY(-1px); }
+        .btn-primary:hover { background-color: var(--primary-hover); box-shadow: 0 6px 8px -1px rgba(0, 0, 0, 0.18); transform: translateY(-1px); }
 
         .btn-outline {
             background-color: white;
             border: 1px solid var(--border-color);
             color: var(--text-main);
         }
-        .btn-outline:hover { background-color: var(--bg-color); border-color: #cbd5e1; }
-        .btn-outline[aria-pressed="true"] { background: #e0e7ff; border-color: #a5b4fc; color: #3730a3; }
+        .btn-outline:hover { background-color: var(--bg-color); border-color: #d3cec3; }
+        .btn-outline[aria-pressed="true"] { background: #ece8df; border-color: #c9c3b6; color: #1f1e1c; }
 
         .btn-soft {
-            background-color: #e0e7ff; /* Indigo 100 */
+            background-color: #ece8df; /* Indigo 100 */
             color: var(--primary);
         }
-        .btn-soft:hover { background-color: #c7d2fe; }
+        .btn-soft:hover { background-color: #e3ded3; }
 
         .btn-danger-ghost {
             background: transparent;
             color: var(--danger);
             border: 1px solid transparent;
         }
-        .btn-danger-ghost:hover { background: #fef2f2; border-color: #fecaca; }
+        .btn-danger-ghost:hover { background: #fbefec; border-color: #ebc9c1; }
+
+        /* Toolbar: everything on one row */
+        .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+        .toolbar select { padding: 9px 12px; font-size: 1rem; font-weight: 500; }
+        .toolbar-divider { width: 1px; align-self: stretch; background: var(--border-color); margin: 4px 2px; }
+        .toolbar-spacer { flex: 1; }
+        .more-tools { position: relative; }
+        .more-tools > summary { list-style: none; cursor: pointer; padding: 10px 18px; border-radius: 8px; font-size: .95rem; font-weight: 500; }
+        .more-tools > summary::-webkit-details-marker { display: none; }
+        .tools-menu {
+            position: absolute; z-index: 5; top: calc(100% + 6px); left: 0;
+            display: grid; gap: 6px; padding: 8px; min-width: 150px;
+            background: white; border: 1px solid var(--border-color); border-radius: 10px;
+            box-shadow: 0 10px 20px -5px rgba(0, 0, 0, .15);
+        }
+        .tools-menu button { justify-content: center; }
 
         /* Translation Tools Bar */
         .secondary-tools {
@@ -230,11 +246,12 @@
             display: flex;
             justify-content: center;
             align-items: center;
-            min-height: 82px;
-            padding: 16px;
-            border: 2px dashed #a5b4fc;
+            gap: 10px;
+            min-height: 52px;
+            padding: 10px 16px;
+            border: 2px dashed #c9c3b6;
             border-radius: 10px;
-            background: #eef2ff;
+            background: #faf9f6;
             color: var(--primary);
             font-weight: 600;
             text-align: center;
@@ -245,7 +262,7 @@
         .ppt-drop-zone:focus-within,
         .ppt-drop-zone.is-dragging {
             border-color: var(--primary);
-            background: #e0e7ff;
+            background: #ece8df;
         }
 
         .ppt-drop-zone.is-loading {
@@ -262,8 +279,8 @@
             white-space: nowrap;
         }
 
+        .ppt-status:empty { display: none; }
         .ppt-status {
-            min-height: 1.5em;
             margin-top: 10px;
             color: var(--secondary);
             font-size: 0.9rem;
@@ -278,11 +295,11 @@
         .song-choice {
             border: 1px solid var(--border-color);
             border-radius: 8px;
-            background: #f8fafc;
+            background: #faf9f6;
             min-width: 0;
         }
 
-        .song-choice[open] { border-color: #a5b4fc; }
+        .song-choice[open] { border-color: #c9c3b6; }
         .song-summary {
             cursor: pointer;
             display: grid;
@@ -332,7 +349,7 @@
         .song-field > span { font-weight: 600; }
         select {
             padding: 7px 10px;
-            border: 1px solid #cbd5e1;
+            border: 1px solid #d3cec3;
             border-radius: 6px;
             color: var(--text-main);
             background: white;
@@ -342,7 +359,7 @@
             width: 100%;
             min-height: 112px;
             padding: 10px 12px;
-            border: 1px solid #cbd5e1;
+            border: 1px solid #d3cec3;
             border-radius: 6px;
             resize: vertical;
             background: white;
@@ -370,7 +387,7 @@
         .editor-container {
             display: grid;
             grid-template-columns: 1fr;
-            gap: 24px;
+            gap: 12px;
         }
 
         @media (min-width: 768px) {
@@ -390,8 +407,9 @@
         }
 
         .editor-header {
-            background: #f8fafc;
-            padding: 12px 20px;
+            background: #faf9f6;
+            padding: 8px 16px;
+            min-height: 56px;
             border-bottom: 1px solid var(--border-color);
             display: flex;
             justify-content: space-between;
@@ -402,8 +420,8 @@
 
         .editor-title {
             font-weight: 700;
-            color: var(--secondary);
-            font-size: 0.9rem;
+            color: var(--text-main);
+            font-size: 1rem;
             text-transform: uppercase;
             letter-spacing: 0.05em;
         }
@@ -419,25 +437,34 @@
             color: var(--text-main);
         }
 
-        .editor-box textarea { min-height: clamp(180px, 37vh, 520px); resize: vertical; border-radius: 0 0 11px 11px; }
+        .editor-box textarea { flex: none; height: max(240px, calc(100vh - 306px)); font-size: 1.05rem; line-height: 1.7; resize: vertical; border-radius: 0 0 11px 11px; }
         .editor-box textarea:focus-visible { outline-offset: -3px; }
 
         textarea::placeholder {
-            color: #64748b;
+            color: #8a857b;
         }
 
         /* Output specific styles */
         #outputLyrics {
-            background-color: #f8fafc;
+            background-color: #faf9f6;
         }
 
         .btn-copy {
             background-color: var(--success);
             color: white;
-            font-size: 0.85rem;
-            padding: 6px 12px;
+            font-size: 1rem;
+            font-weight: 700;
+            padding: 8px 20px;
         }
-        .btn-copy:hover { background-color: #065f46; }
+        .btn-paste {
+            background: var(--primary);
+            color: white;
+            font-size: 1rem;
+            font-weight: 700;
+            padding: 8px 20px;
+        }
+        .btn-paste:hover { background: var(--primary-hover); }
+        .btn-copy:hover { background-color: #234a3d; }
         .copy-feedback { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
         .copy-status { font-size: .82rem; color: var(--secondary); }
         .copy-status.is-error { color: var(--danger); }
@@ -463,28 +490,90 @@
             button:active, .btn-primary:hover { transform: none; }
         }
 
+
+        /* ===== Layout v2: one top bar, two panels; every control sits next to what it changes. ===== */
+        body { padding: 0; }
+        .app { max-width: 1280px; margin: 0 auto; padding: 12px 20px 16px; display: flex; flex-direction: column; gap: 12px; }
+        .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; }
+        .topbar h1 { font-size: 1.25rem; color: var(--text-main); letter-spacing: .02em; }
+        .file-button {
+            display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px;
+            border: 1px solid var(--border-color); border-radius: 8px; background: var(--card-bg);
+            color: var(--text-main); font-weight: 500; cursor: pointer;
+        }
+        .file-button:hover, .file-button:focus-within { border-color: #c9c3b6; background: #faf9f6; }
+        .file-button.is-loading { cursor: wait; opacity: .6; }
+
+        .import-panel { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px 16px; }
+        .import-panel:not(:has(.ppt-status:not(:empty), #songChoices:not([hidden]), #fileWarnings:not([hidden]))) { display: none; }
+        .import-panel .ppt-status { margin-top: 0; }
+
+        .workspace { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .panel {
+            display: flex; flex-direction: column; min-width: 0;
+            height: max(380px, calc(100vh - 80px));
+            background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 12px; overflow: hidden;
+        }
+        .panel-header {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            min-height: 56px; padding: 8px 10px 8px 18px; border-bottom: 1px solid var(--border-color);
+        }
+        .panel-title { font-weight: 700; font-size: 1rem; color: var(--text-main); }
+        .panel-actions { display: flex; align-items: center; gap: 6px; }
+        .panel textarea { flex: 1; min-height: 0; height: auto; padding: 16px 18px; font-size: 1.05rem; line-height: 1.75; resize: none; border-radius: 0; }
+        #outputLyrics { background: #faf9f6; }
+
+        .panel-options {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+            padding: 8px 10px 8px 18px; border-bottom: 1px solid var(--border-color);
+        }
+        .panel-options select { padding: 6px 10px; border-color: var(--border-color); font-weight: 500; }
+        .width-field { display: inline-flex; align-items: center; gap: 4px; color: var(--secondary); }
+        .width-field input { width: 44px; padding: 4px; border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); font-weight: 700; }
+        .options-divider { width: 1px; height: 22px; background: var(--border-color); margin: 0 2px; }
+
+        .btn-ghost { background: transparent; box-shadow: none; color: var(--secondary); padding: 8px 12px; }
+        .btn-ghost:hover:not(:disabled) { background: #f4f2ed; color: var(--text-main); }
+        .btn-ghost-danger:hover:not(:disabled) { background: #fbefec; color: var(--danger); }
+        .btn-dark { background: var(--primary); color: white; font-weight: 700; padding: 8px 18px; }
+        .btn-dark:hover { background: var(--primary-hover); }
+
+        .chip { background: transparent; box-shadow: none; border: 1px solid var(--border-color); color: var(--text-main); padding: 5px 12px; border-radius: 999px; font-size: .92rem; }
+        .chip:hover { background: #f4f2ed; }
+        .chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: white; }
+        .more-tools > summary.chip { padding: 5px 12px; border-radius: 999px; font-size: .92rem; }
+        .tools-menu { right: 0; left: auto; }
+        .menu-item { background: transparent; box-shadow: none; color: var(--text-main); justify-content: flex-start; padding: 8px 12px; }
+        .menu-item:hover { background: #f4f2ed; }
+
+        .drop-overlay {
+            position: fixed; inset: 0; z-index: 50; display: none; place-items: center;
+            background: rgba(244, 242, 237, .88); border: 3px dashed #c9c3b6;
+            font-size: 1.4rem; font-weight: 700; color: var(--text-main); pointer-events: none;
+        }
+        body.is-dragging-file .drop-overlay { display: grid; }
+
+        @media (max-width: 820px) {
+            .workspace { grid-template-columns: 1fr; }
+            .panel { height: 70vh; }
+        }
     </style>
 </head>
 <body>
 
     <a class="skip-link" href="#content">跳到歌詞工作區</a>
-    <div class="container">
-        <header>
-            <h1>教會歌詞排版助手 Pro</h1>
-        </header>
-    <main id="content" class="container" tabindex="-1">
-        <section class="card" aria-labelledby="pptImportTitle">
-            <div class="ppt-import-header">
-                <div>
-                    <h2 id="pptImportTitle" class="ppt-import-title">匯入歌詞檔案</h2>
-                    <p class="ppt-import-helper">拖入 PPT、PPTX、Word DOCX，或 TXT、MD、LRC、SRT、VTT 文字檔，辨識歌曲並整理段落，再選擇要匯入哪一首。</p>
-                </div>
-                <span class="privacy-note">僅在瀏覽器內解析</span>
-            </div>
-            <label id="pptDropZone" class="ppt-drop-zone" for="pptInput">
-                <span id="pptDropText">將歌詞檔拖到這裡，或點擊選擇檔案（文件最多 50 MB；文字檔最多 4 MB）</span>
-                <input id="pptInput" type="file" aria-label="選擇 PPT、PPTX、DOCX、TXT、MD、LRC、SRT 或 VTT 歌詞檔案" accept=".txt,.text,.md,.markdown,.lrc,.srt,.vtt,.ppt,.pptx,.docx,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+    <div class="app">
+        <header class="topbar">
+            <h1>教會歌詞排版助手</h1>
+            <label id="pptDropZone" class="file-button" for="pptInput" title="也可以把檔案直接拖進視窗">
+                <svg aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                <span id="pptDropText">開啟歌詞檔</span>
+                <input id="pptInput" type="file" aria-label="選擇 PPT、PPTX、DOC、DOCX、TXT、MD、LRC、SRT 或 VTT 歌詞檔案" accept=".txt,.text,.md,.markdown,.lrc,.srt,.vtt,.ppt,.pptx,.doc,.docx,application/msword,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
             </label>
+        </header>
+
+        <section class="import-panel" aria-labelledby="pptImportTitle">
+            <h2 id="pptImportTitle" class="visually-hidden">匯入歌詞檔案</h2>
             <div id="pptStatus" class="ppt-status" role="status" aria-live="polite"></div>
             <p id="fileWarnings" class="ppt-import-helper" hidden></p>
             <div id="songChoices" class="song-choices" hidden></div>
@@ -494,63 +583,27 @@
             </div>
         </section>
 
-        <div id="editor" class="card">
-            <div class="controls-grid">
-                <div class="control-group">
-                    <label class="song-field" for="wrapMode">
-                        <span>歌詞換行</span>
-                        <select id="wrapMode" name="wrapMode">
-                            <option value="preserve">保留原換行</option>
-                            <option value="wrap">依行寬重排</option>
-                        </select>
-                    </label>
-                    <label class="input-wrapper" id="widthControl" hidden>
-                        行寬（約略中文字數）
-                        <input type="number" id="charLimit" name="charLimit" value="13" min="5" max="40" disabled>
-                    </label>
+        <main id="content" class="workspace" tabindex="-1">
+            <section id="editor" class="panel">
+                <div class="panel-header">
+                    <label class="panel-title" for="inputLyrics">原始歌詞</label>
+                    <div class="panel-actions">
+                        <span class="copy-status" id="pasteStatus" role="status"></span>
+                        <button id="undoBtn" type="button" class="btn-ghost" onclick="undoLastChange()" disabled>復原</button>
+                        <button type="button" class="btn-ghost btn-ghost-danger" onclick="clearAll()">清空</button>
+                        <button id="pasteBtn" type="button" class="btn-dark" onclick="pasteFromClipboard()">
+                            <svg aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>
+                            貼上
+                        </button>
+                    </div>
                 </div>
+                <textarea id="inputLyrics" name="inputLyrics" spellcheck="false" placeholder="按「貼上」或 Ctrl+V 放入歌詞&#10;&#10;段落前可加代號：&#10;1 主歌一　　2 主歌二&#10;c 副歌　　 p 前副歌　　b 橋段&#10;&#10;例如：&#10;1 主啊我要讚美祢&#10;c 哈利路亞"></textarea>
+            </section>
 
-                <div class="control-group format-actions">
-                    <button class="btn-primary" onclick="formatLyrics()">
-                        <svg aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.384-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
-                        一鍵格式化
-                    </button>
-                    <button id="replaceYouBtn" type="button" class="btn-outline" aria-pressed="false" onclick="toggleReplacement('你')">你 → 祢</button>
-                    <button id="replaceHeBtn" type="button" class="btn-outline" aria-pressed="false" onclick="toggleReplacement('他')">他 → 祂</button>
-                </div>
-
-                <div class="control-group edit-actions">
-                    <button id="undoBtn" class="btn-outline" onclick="undoLastChange()" disabled>復原上一步</button>
-                    <button class="btn-danger-ghost" onclick="clearAll()">
-                        <svg aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                        清空
-                    </button>
-                </div>
-            </div>
-
-            <details class="secondary-tools">
-                <summary>翻譯與逐行工具</summary>
-                <div class="tools-bar">
-                    <button class="btn-soft" onclick="keepChineseOnly()">只留中文</button>
-                    <button class="btn-soft" onclick="keepEnglishOnly()">只留英文</button>
-                    <button class="btn-soft" onclick="keepOddLines()">移除雙數行</button>
-                </div>
-            </details>
-        </div>
-
-        <div class="editor-container">
-            <div class="editor-box">
-                <div class="editor-header">
-                    <label class="editor-title" for="inputLyrics">原始歌詞</label>
-                    <a class="jump-to-output" href="#result">查看排版結果</a>
-                </div>
-                <textarea id="inputLyrics" name="inputLyrics" spellcheck="false" placeholder="貼上歌詞，例如 [1]、[chorus] 和各段內容…"></textarea>
-            </div>
-
-            <div class="editor-box" id="result" tabindex="-1">
-                <div class="editor-header">
-                    <label class="editor-title" for="outputLyrics">排版結果</label>
-                    <div class="copy-feedback">
+            <section id="result" class="panel" tabindex="-1">
+                <div class="panel-header">
+                    <label class="panel-title" for="outputLyrics">排版結果</label>
+                    <div class="panel-actions">
                         <span class="copy-status" id="copyStatus" role="status"></span>
                         <button id="copyBtn" type="button" class="btn-copy" onclick="copyToClipboard()" disabled>
                             <span class="copy-icon" aria-hidden="true"><span class="copy-icon-default">⧉</span><span class="copy-icon-success">✓</span></span>
@@ -558,20 +611,45 @@
                         </button>
                     </div>
                 </div>
-                <textarea id="outputLyrics" name="outputLyrics" readonly spellcheck="false" placeholder="貼上或匯入歌詞後，結果會在這裡更新…"></textarea>
-            </div>
-        </div>
-    </main>
+                <div class="panel-options">
+                    <select id="wrapMode" name="wrapMode" aria-label="排版方式">
+                        <option value="wrap" selected>單行字幕</option>
+                        <option value="preserve">保留原換行</option>
+                    </select>
+                    <label class="width-field" id="widthControl">
+                        每行
+                        <input type="number" id="charLimit" name="charLimit" value="13" min="5" max="40">
+                        字
+                    </label>
+                    <span class="options-divider" aria-hidden="true"></span>
+                    <button id="replaceYouBtn" type="button" class="chip" aria-pressed="false" onclick="toggleReplacement('你')">你 → 祢</button>
+                    <button id="replaceHeBtn" type="button" class="chip" aria-pressed="false" onclick="toggleReplacement('他')">他 → 祂</button>
+                    <details class="more-tools">
+                        <summary class="chip">更多</summary>
+                        <div class="tools-menu">
+                            <button type="button" class="menu-item" onclick="keepChineseOnly()">只留中文</button>
+                            <button type="button" class="menu-item" onclick="keepEnglishOnly()">只留英文</button>
+                            <button type="button" class="menu-item" onclick="keepOddLines()">移除雙數行</button>
+                        </div>
+                    </details>
+                </div>
+                <textarea id="outputLyrics" name="outputLyrics" readonly spellcheck="false" placeholder="排版結果會出現在這裡&#10;&#10;按「複製結果」，貼到 EasySlides"></textarea>
+            </section>
+        </main>
     </div>
+    <div class="drop-overlay" aria-hidden="true"><span>放開滑鼠，匯入歌詞檔</span></div>
 
     <script src="vendor/fflate-0.8.2.min.js"></script>
-    <script src="lyric-formatter.js?v=20261206"></script>
-    <script src="pptx-importer.js?v=20261206"></script>
+    <script src="lyric-formatter.js?v=20261219-12"></script>
+    <script src="pptx-importer.js?v=20261219-12"></script>
     <script src="vendor/cfb-1.2.2.min.js"></script>
     <script src="ppt-importer.js"></script>
-    <script src="docx-importer.js?v=20261206"></script>
-    <script src="text-importer.js?v=20261206"></script>
-    <script src="slide-sections.js?v=20261206"></script>
-    <script src="app.js?v=20261206"></script>
+    <script src="doc-importer.js?v=20261219-12"></script>
+    <script src="docx-importer.js?v=20261219-12"></script>
+    <script src="text-importer.js?v=20261219-12"></script>
+    <script src="song-library.js?v=20261219-12"></script>
+    <script src="song-fingerprints.js?v=20261219-12"></script>
+    <script src="slide-sections.js?v=20261219-12"></script>
+    <script src="app.js?v=20261219-12"></script>
 </body>
 </html>

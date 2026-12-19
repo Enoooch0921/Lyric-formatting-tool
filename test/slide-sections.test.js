@@ -10,13 +10,33 @@ const hymn = Array.from({ length: 5 }, (_, index) => [
 ]);
 const reference = hymn.map((pages, index) => `${index + 1}.\n${pages.flat().join('，')}`).join('\n\n');
 
-test('automatic mode does not label eight hymn pages as eight verses', () => {
+test('automatic mode groups eight hymn pages into four two-page stanzas, not eight verses', () => {
     const pages = [hymn[0], hymn[1], hymn[2], hymn[4]].flat();
     const result = consolidateSlides(slides([...pages, pages[7]]));
     assert.equal(result.mode, 'auto');
-    assert.deepEqual(result.sections.map(item => item.label), ['[1]']);
-    assert.deepEqual(result.sections[0].lines, pages.flat());
-    assert.match(result.warnings.join(' '), /沒有可靠段落界線/);
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[2]', '[3]', '[4]']);
+    assert.deepEqual(result.sections.map(item => item.lines), [hymn[0], hymn[1], hymn[2], hymn[4]].map(item => item.flat()));
+    assert.match(result.warnings.join(' '), /分節詩歌/);
+});
+
+test('verses separated by a repeated chorus: one verse between choruses, however many slides', () => {
+    const verse = n => [[`第${n}節第一句歌詞內容`, `第${n}節第二句歌詞內容`], [`第${n}節第三句歌詞內容`, `第${n}節第四句歌詞內容`]];
+    const chorus = [['副歌第一句 讚美主', '副歌第二句 哈利路亞']];
+    const result = consolidateSlides(slides([...verse(1), ...chorus, ...verse(2), ...chorus, ...verse(3), ...chorus, ...verse(4), ...chorus]));
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[chorus]', '[2]', '[3]', '[4]']);
+});
+
+test('a hymn that repeats its first stanza at the end keeps verse 1 and finds the chorus', () => {
+    const verse = n => [[`第${n}節第一句歌詞內容`, `第${n}節第二句歌詞內容`], [`第${n}節第三句歌詞內容`, `第${n}節第四句歌詞內容`]];
+    const chorus = [['副歌第一句 讚美主', '副歌第二句 哈利路亞']];
+    const result = consolidateSlides(slides([...verse(1), ...chorus, ...verse(2), ...chorus, ...verse(1), ...chorus]));
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[chorus]', '[2]']);
+});
+
+test('stanzas sharing an opening line are split at that line', () => {
+    const stanza = n => [['每節開頭都相同的一句', `第${n}節第二句歌詞內容`], [`第${n}節第三句歌詞內容`, `第${n}節第四句歌詞內容`]];
+    const result = consolidateSlides(slides([...stanza(1), ...stanza(2), ...stanza(3)]));
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[2]', '[3]']);
 });
 
 test('automatic mode retains existing verse/chorus inference using the full performance sequence', () => {
@@ -242,4 +262,54 @@ test('parses supported labels and rejects invalid references and grouping option
     assert.throws(() => parseReference('字'.repeat(20001)), /20,000/);
     assert.throws(() => consolidateSlides(slides(hymn[0]), { pagesPerSection: 5 }), /1 到 4/);
     assert.throws(() => consolidateSlides([]), /沒有可匯入/);
+});
+
+test('slide markers such as V_01, C_03 and B_06 define sections and are removed from the lyrics', () => {
+    const verseA = ['第一段甲', '第一段乙'];
+    const verseB = ['第二段甲', '第二段乙'];
+    const chorus = ['副歌甲', '副歌乙'];
+    const bridge = ['橋段甲'];
+    const result = consolidateSlides(slides([
+        [...verseA, 'V_01'], [...verseA, 'V_02'], [...chorus, 'C_03'], [...verseB, 'V_04'],
+        [...chorus, 'C_05'], [...bridge, 'B_06'], [...bridge, 'B_07'], [...chorus, 'C_08'], [...chorus, 'C-09']
+    ]));
+    assert.equal(result.text, '[1]\n第一段甲\n第一段乙\n\n[chorus]\n副歌甲\n副歌乙\n\n[2]\n第二段甲\n第二段乙\n\n[bridge]\n橋段甲');
+});
+
+test('without labels or repeats, the opening verse and same-shaped pages are verses and the rest is chorus', () => {
+    const verse1 = ['主歌一第一句歌詞長', '主歌一第二句歌詞長'];
+    const verse2 = ['主歌二第一句歌詞長', '主歌二第二句歌詞長'];
+    const chorus = ['副歌短', '副歌第二句比較長很多很多', '副歌三'];
+    let result = consolidateSlides(slides([verse1, verse2, chorus]));
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[2]', '[chorus]']);
+    assert.match(result.warnings.join(' '), /推測的段落/);
+    // A page containing the song title is the chorus.
+    result = consolidateSlides(slides([['開頭主歌的第一句', '主歌第二句'], ['我愛祢耶穌', '再一句', '再兩句']]), { title: '我愛祢耶穌' });
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[chorus]']);
+});
+
+test('a hymn that writes its chorus once after verse 1 labels that block as the chorus', () => {
+    const verse = n => [`第${n}節開頭的歌詞甲乙丙丁，`, `第${n}節第二句戊己庚辛，`, `第${n}節第三句壬癸子丑，`, `第${n}節結尾寅卯辰巳。`];
+    const chorus = ['副歌只寫一次的第一句歌詞，', '副歌結尾的一句也很長很長很長很長。'];
+    const result = consolidateSlides(slides([verse(1), chorus, verse(2), verse(3)]));
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[chorus]', '[2]', '[3]']);
+});
+
+test('a worship song: bridge next to a doubled chorus, prechorus sung fewer times than the chorus', () => {
+    const v1 = ['第一段主歌的第一句', '第一段主歌的第二句'];
+    const v2 = ['第二段主歌的第一句', '第二段主歌的第二句'];
+    const pre = ['前副歌的一句歌詞'];
+    const chorus = ['副歌的第一句歌詞', '副歌的第二句歌詞'];
+    const bridge = ['橋段的一句歌詞'];
+    const result = consolidateSlides(slides([v1, pre, chorus, v2, pre, chorus, bridge, chorus, chorus]));
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[prechorus]', '[chorus]', '[2]', '[bridge]']);
+});
+
+test('a song written once: the page with the title starts the chorus', () => {
+    const result = consolidateSlides(slides([
+        ['不論是在高山低谷', '我心仍然要來讚美'], ['不論傷心難過時候', '我知祂愛我'],
+        ['不需要理由時時刻刻讚美', '我充滿感謝跳舞敬拜祂'], ['不需要理由時時刻刻讚美', '我要高舉雙手敬拜祂']
+    ]), { title: '不需要理由' });
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[chorus]']);
+    assert.match(result.warnings.join(' '), /含歌名/);
 });

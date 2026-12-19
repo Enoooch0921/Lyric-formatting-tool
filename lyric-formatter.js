@@ -38,9 +38,69 @@
         };
     }
 
-    function parseSectionLine(line) {
+    // Typed shortcuts such as "c哈利路亞", "p前副歌", "v1主啊" or "1主啊": a tag directly
+    // followed by Chinese lyrics, without a space. Only used for text typed in the editor.
+    const chineseNumbers = '一二三四五六七八';
+
+    function verseNumber(value) {
+        return chineseNumbers.includes(value) ? chineseNumbers.indexOf(value) + 1 : Number(value);
+    }
+
+    // Chinese labels typed for EasySlides: 一. 一、 (一) 第一段 主歌一 副歌 前副歌 橋段.
+    // A bare 一 is never a tag, because many lyrics start with it (一生、一切).
+    function parseChineseShortcut(normalized) {
+        const n = `[${chineseNumbers}]`;
+        let match = normalized.match(new RegExp(`^(?:\\(\\s*(${n})\\s*\\)|(${n})\\s*[.、:]|第\\s*(${n}|[1-8])\\s*段|主歌\\s*(${n}|[1-8]))\\s*[.、:]?\\s*(.*)$`, 'u'));
+        if (match) return makeSection(verseNumber(match[1] || match[2] || match[3] || match[4]), match[5]);
+
+        match = normalized.match(/^(前副歌|副歌|橋段|前奏|結尾)(?=\s|[.、:]|$)\s*[.、:]?\s*(.*)$/u);
+        if (!match) return null;
+        const tag = { 前副歌: 'prechorus', 副歌: 'chorus', 橋段: 'bridge', 前奏: 'intro', 結尾: 'ending' }[match[1]];
+        return makeSection(tag, match[2]);
+    }
+
+    function parseCompactShortcut(normalized) {
+        const chinese = parseChineseShortcut(normalized);
+        if (chinese) return chinese;
+        const match = normalized.match(/^(?:v(?:erse)?\s*([1-8])|([1-8])|([cbp]))(?=[\p{Script=Han}\u3100-\u312f])(.*)$/iu);
+        if (!match) return null;
+        if (match[1] || match[2]) return makeSection(match[1] || match[2], match[4]);
+        const tag = match[3].toLowerCase();
+        return makeSection(tag === 'c' ? 'chorus' : tag === 'b' ? 'bridge' : 'prechorus', match[4]);
+    }
+
+    // Repeat markers such as (x2), ×2, *2, 2x, (2次), (重複) are instructions, not lyrics.
+    const repeatMarker = /(?:^|\s)(?:[(\[【〔]\s*(?:[x×*]\s*\d+|\d+\s*[x×]|\d+\s*[次遍]|重複|重复|反覆|反复|repeat)\s*[)\]】〕]|[x×*]\s*\d+|\d+\s*[x×])(?=\s|$)/giu;
+
+    function stripRepeatMarkers(text) {
+        return text.replace(repeatMarker, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    const openBrackets = '\\[【〔〖『「《(';
+    const closeBrackets = '\\]】〕〗』」》)';
+    const bracketedHeading = new RegExp(`^[${openBrackets}]\\s*([^${closeBrackets}]+?)\\s*[${closeBrackets}]\\s*(.*)$`, 'u');
+
+    // 【副歌】, 〔主歌一〕, (Chorus) and [副歌] are clear headings, so Chinese labels are accepted
+    // inside brackets even when importing files.
+    function parseBracketedHeading(normalized) {
+        const match = normalized.match(bracketedHeading);
+        // "(C) 2020" is a copyright line, not a chorus.
+        if (!match || (normalized.startsWith('(') && /^[cbp]$/i.test(match[1]))) return null;
+        const inner = parseSectionLine(match[1], { allowCompactShortcuts: true });
+        return inner && !stripRepeatMarkers(inner.content) ? makeSection(inner.label.slice(1, -1), match[2]) : null;
+    }
+
+    function parseSectionLine(line, { allowCompactShortcuts = false } = {}) {
         const normalized = normalizeLine(line);
         if (!normalized) return null;
+
+        const bracketed = parseBracketedHeading(normalized);
+        if (bracketed) return bracketed;
+
+        if (allowCompactShortcuts) {
+            const compact = parseCompactShortcut(normalized);
+            if (compact) return compact;
+        }
 
         let match = normalized.match(/^\[\s*([1-8])\s*\]\s*(?:[:.]\s*)?(.*)$/);
         if (match) return makeSection(match[1], match[2]);
@@ -63,6 +123,15 @@
 
         match = normalized.match(/^(?:\[\s*(intro|tag|ending)\s*\]|(intro|tag|ending)(?=\s*(?:[:.]|$)))\s*(?:[:.]\s*)?(.*)$/i);
         if (match) return makeSection((match[1] || match[2]).toLowerCase(), match[3]);
+
+        // Other headings in published lyrics (YouTube descriptions, chord charts). EasySlides has
+        // no such sections: map each to the closest tag; instrumental parts become intro (dropped).
+        match = normalized.match(/^(?:\[\s*(outro|coda|refrain|hook|rap|vamp|interlude|instrumental)\s*\]|(outro|coda|refrain|hook|rap|vamp|interlude|instrumental)(?=\s*(?::|$)))\s*:?\s*(.*)$/i);
+        if (match) {
+            const tag = { outro: 'ending', coda: 'ending', refrain: 'chorus', hook: 'chorus', rap: 'bridge', vamp: 'tag',
+                interlude: 'intro', instrumental: 'intro' }[(match[1] || match[2]).toLowerCase()];
+            return makeSection(tag, match[3]);
+        }
 
         match = normalized.match(/^\[?\s*(pre[\s-]?chorus|chorus|bridge)\s*([1-4])(?:\s*\]|(?=\s|[:.]|$))\s*(?:[:.]\s*)?(.*)$/i);
         if (match) {
@@ -127,9 +196,10 @@
         for (const [index, segment] of segments.entries()) {
             const length = getVisualLength(segment.text);
             const space = currentLine ? segment.leadingSpace : '';
-            const lastEnglishWord = index === segments.length - 1 && /\p{Script=Latin}/u.test(segment.text)
-                && !han.test(currentLine) && !han.test(segment.text);
-            const tolerance = lastEnglishWord ? Math.min(8, Math.max(5, Math.ceil(visualLimit * 0.3))) : 0;
+            // Orphan protection: let the last word of a line overflow a little instead of
+            // leaving it alone on the next slide (applies to Chinese and English alike).
+            const isLastSegment = index === segments.length - 1;
+            const tolerance = isLastSegment ? Math.min(8, Math.max(5, Math.ceil(visualLimit * 0.3))) : 0;
 
             if (currentLine && currentLength + space.length + length > visualLimit + tolerance) {
                 wrapped.push(currentLine);
@@ -156,13 +226,17 @@
         for (const rawLine of inputLyrics.split(/\r\n?|\n/)) {
             const normalizedLine = normalizeLine(rawLine);
             if (!normalizedLine) {
-                if (preserveLineBreaks) formattedLines.push('');
+                // One blank line ends a slide; more would add empty slides (e.g. after a dropped heading).
+                if (preserveLineBreaks && formattedLines[formattedLines.length - 1] !== '') formattedLines.push('');
                 continue;
             }
 
-            const section = parseSectionLine(normalizedLine);
-            const content = cleanLyricContent(section ? section.content : normalizedLine);
-            if (section) formattedLines.push(section.label);
+            const section = parseSectionLine(normalizedLine, { allowCompactShortcuts: true });
+            const content = cleanLyricContent(stripRepeatMarkers(section ? section.content : normalizedLine));
+            // EasySlides has no intro section, so an Intro or 前奏 heading is dropped from the output.
+            const label = section && section.label !== '[intro]' ? section.label : '';
+            // Skip a repeated label on the next line (e.g. "Chorus" then "副歌") to avoid an empty section.
+            if (label && formattedLines[formattedLines.length - 1] !== label) formattedLines.push(label);
             if (!content) continue;
 
             if (preserveLineBreaks) {
@@ -177,7 +251,7 @@
 
     function classifyLyricLine(line) {
         if (!line.trim()) return 'blank';
-        if (parseSectionLine(line)) return 'section';
+        if (parseSectionLine(line, { allowCompactShortcuts: true })) return 'section';
 
         const hasChinese = /[\p{Script=Han}\u3100-\u312f\u31a0-\u31bf]/u.test(line);
         const hasEnglish = /\p{Script=Latin}/u.test(line);
@@ -217,7 +291,7 @@
         let contentCounter = 0;
 
         const keptLines = inputLyrics.split('\n').filter((line, index) => {
-            if (!line.trim() || parseSectionLine(line)) {
+            if (!line.trim() || parseSectionLine(line, { allowCompactShortcuts: true })) {
                 contentCounter = 0;
                 return true;
             }

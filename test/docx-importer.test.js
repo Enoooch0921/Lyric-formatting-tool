@@ -140,3 +140,14 @@ test('keeps blank screens and repeated lines within an explicitly labeled Word s
     ]);
     assert.equal(result.text, '[1]\n我的依靠\n\n我的盼望\n\n我的依靠\n[chorus]\n在我心中\n\n我的依靠');
 });
+
+test('finds titles typed directly above the lyrics without a blank line', () => {
+    const long = name => Array.from({ length: 4 }, (_, i) => `${name}的第${i + 1}行比較長的歌詞內容`);
+    // Title, lyrics, two blank lines, title, lyrics.
+    let result = songs([p('甲歌'), ...long('甲歌').map(line => p(line)), p(), p(), p('乙歌'), ...long('乙歌').map(line => p(line))].join(''));
+    assert.deepEqual(result.map(song => song.title), ['甲歌', '乙歌']);
+    // One blank line only: the title must also appear inside its lyrics.
+    result = songs([p('丙歌'), p(), ...long('丙歌').map(line => p(line)), p(), p('美好禮物'),
+        p('美好禮物 帶來平安和喜樂的盼望'), ...long('丁歌').map(line => p(line))].join(''));
+    assert.deepEqual(result.map(song => song.title), ['丙歌', '美好禮物']);
+});
