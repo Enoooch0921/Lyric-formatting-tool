@@ -209,6 +209,21 @@
             if (boundary && (afterGap >= 1 || titleFormatting) && nextLines >= 2) {
                 titleIndexes.add(index);
                 inBracketedSection = false;
+                return;
+            }
+            // A title typed directly above the lyrics (no blank line after it): short compared with
+            // the lyric lines, and either after a clear gap or repeated inside the song's lyrics.
+            if (afterGap !== 0 || nextLines < 2 || paragraph.text.length > 16) return;
+            const following = contentIndexes.slice(position + 1, position + 16).map(item => paragraphs[item])
+                .flatMap(item => item.lines).filter(Boolean);
+            const nearby = following.slice(0, 3);
+            const muchShorter = paragraph.text.length <= Math.min(...nearby.map(line => line.length)) * 0.6;
+            const repeatedAsLine = following.some(line => line === paragraph.text);
+            const echoed = following.some(line => line !== paragraph.text && line.includes(paragraph.text));
+            const separated = previousIndex === undefined || beforeGap >= 2;
+            if (muchShorter && !repeatedAsLine && (separated || (beforeGap >= 1 && echoed))) {
+                titleIndexes.add(index);
+                inBracketedSection = false;
             }
         });
 

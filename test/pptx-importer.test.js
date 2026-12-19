@@ -258,3 +258,12 @@ test('removes fields, footer placeholders and bottom counters, not lyric numbers
 test('rejects legacy bytes mislabeled as PPTX with an actionable error', () => {
     assert.throws(() => parsePptxBytes(Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0])), /舊版 PPT/);
 });
+
+test('a "song title 1/2" line on every slide becomes the title and leaves the lyrics', () => {
+    const song = buildSong([
+        makeSlide(1, ['恩典真正大1/2', '第一頁第一行', '第一頁第二行']),
+        makeSlide(2, ['第二頁第一行', '第二頁第二行', '恩典真正大 2/2'])
+    ], 0, { hasTitle: false });
+    assert.equal(song.title, '恩典真正大');
+    assert.deepEqual(song.contentSlides.map(slide => slide.lines), [['第一頁第一行', '第一頁第二行'], ['第二頁第一行', '第二頁第二行']]);
+});
