@@ -405,18 +405,40 @@
             if (last && last.chorus === repeated[index]) last.pages.push(page);
             else stretches.push({ chorus: repeated[index], pages: [page] });
         });
-        const verses = stretches.filter(item => !item.chorus);
+        // A prechorus is sung before the chorus but fewer times: the chorus also ends the song alone.
+        for (let index = stretches.length - 1; index >= 0; index--) {
+            const stretch = stretches[index];
+            if (!stretch.chorus) continue;
+            const most = Math.max(...stretch.pages.map(page => counts.get(exactKey(page.lines))));
+            const lead = stretch.pages.findIndex(page => counts.get(exactKey(page.lines)) === most);
+            if (lead > 0) {
+                stretches.splice(index, 1, { chorus: false, prechorus: true, pages: stretch.pages.slice(0, lead) },
+                    { chorus: true, pages: stretch.pages.slice(lead) });
+            }
+        }
+        const verses = stretches.filter(item => !item.chorus && !item.prechorus);
         const choruses = stretches.filter(item => item.chorus);
         if (verses.length < 2 || choruses.length < 2) return null;
         // Compare whole stanzas by length: line breaks inside a stanza vary between slides.
         const size = stretch => sectionText(stretch.pages.flatMap(page => page.lines).join('')).length;
         const lastVerse = verses[verses.length - 1];
-        const isBridge = stretch => stretch === lastVerse && verses.length >= 3
-            && size(stretch) < 0.7 * Math.min(...verses.slice(0, -1).map(size));
+        const stretchKey = stretch => exactKey(stretch.pages.flatMap(page => page.lines));
+        const firstChorusPages = choruses[0].pages.length;
+        // A hymn sings its chorus once between verses; a song sings it twice before the bridge.
+        const nextToDoubledChorus = stretch => {
+            const index = stretches.indexOf(stretch);
+            return [stretches[index - 1], stretches[index + 1]].some(item => (
+                item && item.chorus && item.pages.length >= 2 * firstChorusPages));
+        };
+        const isBridge = stretch => stretch === lastVerse
+            && !verses.slice(0, -1).some(item => stretchKey(item) === stretchKey(stretch))
+            && ((verses.length >= 3 && size(stretch) < 0.7 * Math.min(...verses.slice(0, -1).map(size)))
+                || nextToDoubledChorus(stretch));
         let chorusesSeen = 0;
         let hasBridge = false;
         const verseNumbers = new Map();
         return stretches.map(stretch => {
+            if (stretch.prechorus) return section('[prechorus]', stretch.pages);
             if (stretch.chorus) {
                 chorusesSeen++;
                 return section('[chorus]', stretch.pages);
@@ -430,6 +452,31 @@
             if (!verseNumbers.has(key)) verseNumbers.set(key, Math.min(verseNumbers.size + 1, 8));
             return section(`[${verseNumbers.get(key)}]`, stretch.pages);
         });
+    }
+
+    // Songs written once without labels: the chorus usually carries the song title, and a hymn's
+    // title is usually its first line. When only a later page has the title, the chorus starts
+    // there, as long as the verse; what follows is the bridge.
+    function titledChorusSections(allPages, title = '') {
+        // A song sung through twice: only its first pass tells the structure.
+        const seen = new Set();
+        const firstRepeat = allPages.findIndex(page => {
+            const key = exactKey(page.lines);
+            if (seen.has(key)) return true;
+            seen.add(key);
+            return false;
+        });
+        const pages = firstRepeat < 0 ? allPages : allPages.slice(0, firstRepeat);
+        if (pages.length < 2 || mentionsTitle(pages[0].lines, title)) return null;
+        const start = pages.findIndex(page => mentionsTitle(page.lines, title));
+        if (start < 1) return null;
+        const length = list => sectionText(list.flatMap(page => page.lines).join('')).length;
+        const verseLength = length(pages.slice(0, start));
+        let end = start + 1;
+        while (end < pages.length && length(pages.slice(start, end)) < 0.8 * verseLength) end++;
+        const sections = [section('[1]', pages.slice(0, start)), section('[chorus]', pages.slice(start, end))];
+        if (end < pages.length) sections.push(section('[bridge]', pages.slice(end)));
+        return sections;
     }
 
     // Stanzas without a chorus that share an opening or closing line ("頭尾相連").
@@ -606,10 +653,14 @@
             // Repetition counts matter to inference; do not remove performance copies first.
             const inferred = importer().consolidateSong(lyricSlides);
             const hymn = chorusSeparatedSections(pages);
-            const stanzas = !hymn && (sharedLineStanzas(pages) || stanzaSections(pages, options.title) || onceChorusSections(pages));
+            const titled = !hymn && titledChorusSections(pages, options.title);
+            const stanzas = !hymn && !titled && (sharedLineStanzas(pages) || stanzaSections(pages, options.title) || onceChorusSections(pages));
             if (hymn) {
                 result = { ...resultFromSections(hymn, slides, 'auto',
                     ['依重複出現的副歌分段：兩次副歌之間為一段主歌。請核對。']) };
+            } else if (titled) {
+                result = resultFromSections(titled, slides, 'auto',
+                    ['推測的段落：含歌名的頁當副歌開頭，前面是主歌，副歌之後當橋段。請核對。']);
             } else if (stanzas) {
                 result = resultFromSections(stanzas, slides, 'auto',
                     ['推測為分節詩歌：依句尾標點、相同開頭／結尾句或每節字數分段。請核對。']);

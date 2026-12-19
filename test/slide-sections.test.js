@@ -294,3 +294,22 @@ test('a hymn that writes its chorus once after verse 1 labels that block as the 
     const result = consolidateSlides(slides([verse(1), chorus, verse(2), verse(3)]));
     assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[chorus]', '[2]', '[3]']);
 });
+
+test('a worship song: bridge next to a doubled chorus, prechorus sung fewer times than the chorus', () => {
+    const v1 = ['第一段主歌的第一句', '第一段主歌的第二句'];
+    const v2 = ['第二段主歌的第一句', '第二段主歌的第二句'];
+    const pre = ['前副歌的一句歌詞'];
+    const chorus = ['副歌的第一句歌詞', '副歌的第二句歌詞'];
+    const bridge = ['橋段的一句歌詞'];
+    const result = consolidateSlides(slides([v1, pre, chorus, v2, pre, chorus, bridge, chorus, chorus]));
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[prechorus]', '[chorus]', '[2]', '[bridge]']);
+});
+
+test('a song written once: the page with the title starts the chorus', () => {
+    const result = consolidateSlides(slides([
+        ['不論是在高山低谷', '我心仍然要來讚美'], ['不論傷心難過時候', '我知祂愛我'],
+        ['不需要理由時時刻刻讚美', '我充滿感謝跳舞敬拜祂'], ['不需要理由時時刻刻讚美', '我要高舉雙手敬拜祂']
+    ]), { title: '不需要理由' });
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[chorus]']);
+    assert.match(result.warnings.join(' '), /含歌名/);
+});
