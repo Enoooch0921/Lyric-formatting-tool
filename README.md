@@ -14,6 +14,8 @@
 - 全形或其他括號的標題也會辨識，例如 `【副歌】`、`〔主歌二〕`、`(Chorus)`、`「橋段」`。
 - 自動移除重複記號：`(x2)`、`x2`、`×2`、`*2`、`2x`、`(2次)`、`(重複)`、`(反覆)`、`(repeat)`；沒有括號的「2次」視為歌詞保留。
 - 將常見錯字 `Pro Chorus` 修正為 `[prechorus]`。
+- 歌詞網站與 YouTube 說明欄常見的標題也會轉換：`[Rap]` → `[bridge]`、`[Outro]`／`[Coda]` → `[ending]`、`[Refrain]`／`[Hook]` → `[chorus]`、`[Vamp]` → `[tag]`；`[Interlude]`、`[Instrumental]` 沒有歌詞，會移除。
+- **讚美之泉歌庫比對**：收錄讚美之泉 YouTube 說明欄中已標好段落的歌曲。按「貼上」或在空白編輯區按 Ctrl+V 貼入沒有段落標記的歌詞時，比對到收錄的歌就自動加上段落並移除重複段落，不對可按「復原」。匯入 PPT／PPTX／Word 時，自動分段也會先比對歌庫；不對可改選「自動分段（不比對歌庫）」。大部分歌詞都要對上同一首歌才會套用，只有幾句相同（如「哈利路亞」）不會誤配。
 - 保守地移除明確的中文或英文翻譯行；中英混合與無法判定的內容會保留。
 - 可移除每個段落或文字區塊中的雙數內容行，並可復原最近的操作。
 
@@ -53,6 +55,16 @@ DOCX 目前不做圖片 OCR，也不讀取文字方塊、頁首頁尾與註解�
 純文字無法完全判定歌名與段落，請先核對選歌預覽；分歌不正確可按「匯入整份原文」修改。匯入後段落會沿用既有的 `[1]`、`[chorus]` 等排版標記。RTF、舊版 DOC、PDF 與圖片不在本次新增格式內，請先轉成 DOCX 或純文字 TXT；更改副檔名不會轉換格式。
 
 PPT、PPTX、DOCX 與文字檔都在瀏覽器本機解析，不會上傳檔案。解壓縮使用 [fflate](https://github.com/101arrowz/fflate) 0.8.2（MIT License），舊版 PPT 容器使用 [SheetJS CFB](https://github.com/SheetJS/js-cfb) 1.2.2（Apache-2.0，授權見 `vendor/cfb-LICENSE.txt`）。程式均隨網站提供，不依賴外部 CDN；DOCX XML 使用瀏覽器內建解析器。
+
+## 歌庫指紋
+
+`song-fingerprints.js` 只存歌名、段落標記，以及每段歌詞的 5 字片段雜湊值（24 位元，經 winnowing 抽樣），不存歌詞，也無法還原成歌詞。比對前會統一你／祢、他／祂、標點和空白。重新產生：
+
+```bash
+node scripts/build-fingerprints.js videos.json [more.json…]
+```
+
+輸入是 `{ title, description }` 陣列（影片說明欄）。每首歌取「歌名 → 詞／曲 → `[Verse]`、`[Chorus]` 等標記及歌詞」的格式；同一首歌出現在多支影片時，保留段落最完整的版本。
 
 ## 測試
 

@@ -5,6 +5,9 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     const formatter = () => root.LyricFormatter || require('./lyric-formatter.js');
     const importer = () => root.PptxLyricImporter || require('./pptx-importer.js');
+    const songLibrary = () => root.SongLibrary || require('./song-library.js');
+    // Fingerprints ship as a separate script; without it, matching is skipped.
+    const fingerprints = () => root.SongFingerprints || [];
     const exactKey = lines => lines.map(line => line.normalize('NFKC').trim()).join('\n');
     const comparison = text => text.normalize('NFKD').toLowerCase().replace(/[\p{M}\p{P}\p{S}\s]+/gu, '');
     const sectionText = text => text.normalize('NFKC').replace(/[\p{P}\p{S}\s]+/gu, '');
@@ -615,6 +618,45 @@
         return groups.map((group, index) => section(`[${Math.min(index + 1, 8)}]`, group));
     }
 
+    // Known songs keep the sections published with them; repeats collapse to one section.
+    function librarySections(pages, library) {
+        const match = songLibrary().matchPages(pages, library);
+        if (!match) return null;
+        const { song, sectionOf } = match;
+        // A page between matched pages (a cue, a shortened line) joins the section before it.
+        const assigned = sectionOf.map((value, index) => value >= 0 ? value
+            : (sectionOf.slice(0, index).reverse().find(item => item >= 0) ?? sectionOf.find(item => item >= 0)));
+        const runs = [];
+        pages.forEach((page, index) => {
+            const last = runs[runs.length - 1];
+            if (last && last.sectionIndex === assigned[index]) last.pages.push(page);
+            else runs.push({ sectionIndex: assigned[index], pages: [page] });
+        });
+        // The fullest copy of each section stands for it, in order of first appearance.
+        const chosen = new Map();
+        runs.forEach(run => {
+            const size = run.pages.flatMap(page => page.lines).join('').length;
+            const current = chosen.get(run.sectionIndex);
+            if (!current) chosen.set(run.sectionIndex, { run, size, repeats: [run] });
+            else {
+                current.repeats.push(run);
+                if (size > current.size) Object.assign(current, { run, size });
+            }
+        });
+        const used = new Set();
+        const sections = [...chosen.values()].map(({ run, repeats }) => {
+            let label = song.s[run.sectionIndex][0];
+            // Two published sections with one tag (a Rap and a Bridge): number the second.
+            for (let number = 2; used.has(label); number++) label = label.replace(/\d*\]$/, `${number}]`);
+            used.add(label);
+            const item = section(label, run.pages);
+            item.slideIndices = repeats.flatMap(copy => copy.pages.flatMap(page => page.slideIndices));
+            item.repeatCount = repeats.length;
+            return item;
+        });
+        return { title: song.t, sections };
+    }
+
     function consolidateSlides(slides, options = {}) {
         const removedCues = new Set();
         const lyricSlides = slides.map(slide => ({ ...slide, lines: slide.lines.map(line => {
@@ -627,12 +669,18 @@
         if (!pages.length) throw new Error('這首歌沒有可匯入的歌詞。');
         const explicit = markedSlides ? true : explicitSections(pages);
         let result;
+        let known;
         if (markedSlides) {
             result = resultFromSections(markerSections(markedSlides), slides, 'explicit',
                 ['依投影片上的 V／C／B 等標記分段，重複的段落只保留一次。']);
         } else if (explicit) {
             result = resultFromSections(explicit, slides, 'explicit', ['已有明確段落標記，優先依標記合併分頁，不套用固定頁數。']);
-        } else if (options.pagesPerSection && options.pagesPerSection !== 'auto') {
+        } else if (options.pagesPerSection !== 'infer'
+            && (!options.pagesPerSection || options.pagesPerSection === 'auto')
+            && (known = librarySections(pages, options.library || fingerprints()))) {
+            result = resultFromSections(known.sections, slides, 'library',
+                [`已比對到《${known.title}》，套用收錄的段落。不對的話，分段規則改選「自動分段（不比對歌庫）」。`]);
+        } else if (options.pagesPerSection && !['auto', 'infer'].includes(options.pagesPerSection)) {
             const size = Number(options.pagesPerSection);
             if (!Number.isInteger(size) || size < 1 || size > 4) throw new Error('每段頁數請選擇 1 到 4。');
             const sections = [];

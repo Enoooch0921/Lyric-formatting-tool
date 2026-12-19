@@ -70,7 +70,24 @@ function defaultDraft(song, result) {
         `${section.label}\n${section.lines.join('\n\n')}`).join('\n');
 }
 
-function prepareSong(song, sourceDescription, result) {
+// Word and text songs without written section tags: use the library's sections when it knows the song.
+function knownSongResult(song, result) {
+    if (!result?.sections?.length || result.sections.some(section => section.explicit !== false)) return result;
+    const text = song.paragraphs
+        ? song.paragraphs.map(paragraph => paragraph.lines.join('\n')).join('\n\n')
+        : result.sections.map(section => section.lines.join('\n')).join('\n\n');
+    const known = labelKnownSong(text);
+    if (!known) return result;
+    const sections = known.text.split(/\n\n(?=\[)/).map(block => {
+        const [label, ...lines] = block.split('\n').filter(line => line.trim());
+        return { label, lines, repeatCount: 1, explicit: false };
+    });
+    return { ...result, text: known.text, sections, mode: 'library',
+        warnings: [...(result.warnings || []), `已比對到《${known.title}》，套用收錄的段落。`] };
+}
+
+function prepareSong(song, sourceDescription, original) {
+    const result = knownSongResult(song, original);
     const prepared = { ...song, sourceDescription, result, referenceDraft: '', options: { pagesPerSection: 'auto', referenceText: '' } };
     prepared.draft = defaultDraft(prepared, result);
     return prepared;
@@ -177,7 +194,7 @@ function makeSlideOptions(song, meta, draft, reset, importButton) {
     const body = makeElement('div', 'reference-box');
     const rule = makeElement('select');
     addOptions(rule, [
-        ['auto', '自動分段'], ['1', '每 1 個歌詞頁一段'], ['2', '每 2 個歌詞頁一段'],
+        ['auto', '自動分段'], ['infer', '自動分段（不比對歌庫）'], ['1', '每 1 個歌詞頁一段'], ['2', '每 2 個歌詞頁一段'],
         ['3', '每 3 個歌詞頁一段'], ['4', '每 4 個歌詞頁一段']
     ]);
     rule.value = song.options.pagesPerSection;
@@ -289,6 +306,9 @@ function renderSongChoices(activeIndex = 0, focusSummary = false) {
                 makeSlideOptions(song, meta, draft, reset, importButton)
             );
             updateSourceNote(song, draft);
+        } else if (song.result.mode === 'library') {
+            panel.append(makeElement('p', 'ppt-import-helper song-rule-notice',
+                `${song.result.warnings[song.result.warnings.length - 1]}不對可直接修改預覽。`));
         }
         card.append(summary, panel);
         return card;
@@ -609,8 +629,11 @@ async function pasteFromClipboard() {
             status.textContent = '剪貼簿是空的';
             return;
         }
+        const known = labelKnownSong(text);
         updateEditor({ text, replaceYou: false, replaceHe: false });
-        status.textContent = '';
+        // A separate step, so 復原 returns to the lyrics as pasted.
+        if (known) updateEditor({ text: known.text });
+        showKnownSong(known);
         inputLyrics.scrollTop = 0;
         outputLyrics.scrollTop = 0;
     } catch {
@@ -619,3 +642,30 @@ async function pasteFromClipboard() {
         inputLyrics.focus();
     }
 }
+
+// Lyrics pasted without section tags: when they match a song in the library, add its tags.
+function labelKnownSong(text) {
+    if (!window.SongLibrary || !window.SongFingerprints) return null;
+    if (text.split(/\r\n?|\n/).some(line => LyricFormatter.classifyLyricLine(line) === 'section')) return null;
+    return SongLibrary.labelText(text, SongFingerprints);
+}
+
+function showKnownSong(known) {
+    const status = document.getElementById('pasteStatus');
+    status.classList.remove('is-error');
+    status.textContent = known
+        ? `已比對到《${known.title}》並加上段落${known.removedRepeats ? '、移除重複段落' : ''}；不對請按復原`
+        : '';
+}
+
+// Ctrl+V into an empty editor gets the same tags as the paste button.
+inputLyrics.addEventListener('paste', event => {
+    const text = event.clipboardData?.getData('text/plain') || '';
+    if (inputLyrics.value.trim() || !text.trim()) return;
+    const known = labelKnownSong(text);
+    if (!known) return;
+    event.preventDefault();
+    updateEditor({ text: text });
+    updateEditor({ text: known.text });
+    showKnownSong(known);
+});
