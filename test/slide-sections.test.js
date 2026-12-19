@@ -255,3 +255,15 @@ test('slide markers such as V_01, C_03 and B_06 define sections and are removed 
     ]));
     assert.equal(result.text, '[1]\n第一段甲\n第一段乙\n\n[chorus]\n副歌甲\n副歌乙\n\n[2]\n第二段甲\n第二段乙\n\n[bridge]\n橋段甲');
 });
+
+test('without labels or repeats, the opening verse and same-shaped pages are verses and the rest is chorus', () => {
+    const verse1 = ['主歌一第一句歌詞長', '主歌一第二句歌詞長'];
+    const verse2 = ['主歌二第一句歌詞長', '主歌二第二句歌詞長'];
+    const chorus = ['副歌短', '副歌第二句比較長很多很多', '副歌三'];
+    let result = consolidateSlides(slides([verse1, verse2, chorus]));
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[2]', '[chorus]']);
+    assert.match(result.warnings.join(' '), /推測的段落/);
+    // A page containing the song title is the chorus.
+    result = consolidateSlides(slides([['開頭主歌的第一句', '主歌第二句'], ['我愛祢耶穌', '再一句', '再兩句']]), { title: '我愛祢耶穌' });
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[chorus]']);
+});

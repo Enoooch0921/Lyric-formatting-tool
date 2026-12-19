@@ -77,7 +77,7 @@ function prepareSong(song, sourceDescription, result) {
 }
 
 function prepareSlideSong(song) {
-    const result = SlideSections.consolidateSlides(song.contentSlides);
+    const result = SlideSections.consolidateSlides(song.contentSlides, { title: song.title });
     return prepareSong(song, `投影片 ${song.startSlide}–${song.endSlide}`, result);
 }
 
@@ -197,7 +197,7 @@ function makeSlideOptions(song, meta, draft, reset, importButton) {
             return;
         }
         try {
-            song.result = SlideSections.consolidateSlides(song.contentSlides, next);
+            song.result = SlideSections.consolidateSlides(song.contentSlides, { ...next, title: song.title });
             song.options = next;
             song.draft = defaultDraft(song, song.result);
             draft.value = song.draft;

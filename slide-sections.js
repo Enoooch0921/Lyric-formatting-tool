@@ -334,6 +334,49 @@
         }).filter(item => item.lines.length);
     }
 
+    // Without labels or repetition, guess the structure: the song opens with a verse, verses share
+    // one melody (same line count, similar line lengths), and a chorus often contains the title.
+    function guessStructure(pages, title = '') {
+        const units = collapseCycles(pages);
+        if (units.length < 2 || units.length > 8) return null;
+        const lengths = unit => unit.lines.map(line => sectionText(line).length);
+        const similar = (left, right) => {
+            const a = lengths(left);
+            const b = lengths(right);
+            return a.length === b.length && a.every((value, index) => (
+                Math.abs(value - b[index]) <= Math.max(2, 0.3 * Math.max(value, b[index]))));
+        };
+        const titleKey = sectionText(title);
+        const containsTitle = unit => {
+            if (titleKey.length < 3) return false;
+            const text = sectionText(unit.lines.join(''));
+            const needed = Math.max(3, Math.ceil(titleKey.length * 0.7));
+            for (let size = titleKey.length; size >= needed; size--) {
+                for (let start = 0; start + size <= titleKey.length; start++) {
+                    if (text.includes(titleKey.slice(start, start + size))) return true;
+                }
+            }
+            return false;
+        };
+        const verseLike = unit => similar(unit, units[0]);
+        let chorusStart = units.findIndex((unit, index) => index > 0 && containsTitle(unit) && !verseLike(unit));
+        if (chorusStart < 0) chorusStart = units.findIndex((unit, index) => index > 0 && !verseLike(unit));
+        // Every page alike: verses may be split across several slides, so the count is unknowable.
+        if (chorusStart < 0) return null;
+
+        const sections = [];
+        let verseCount = 0;
+        units.forEach((unit, index) => {
+            const startsVerse = index === 0 || (verseLike(unit) && index !== chorusStart);
+            const label = startsVerse ? `[${Math.min(++verseCount, 8)}]`
+                : index === chorusStart ? '[chorus]' : null;
+            if (label) sections.push({ label, pages: [unit] });
+            else sections[sections.length - 1].pages.push(unit);
+        });
+        if (sections.length < 2) return null;
+        return sections.map(item => section(item.label, item.pages));
+    }
+
     function consolidateSlides(slides, options = {}) {
         const removedCues = new Set();
         const lyricSlides = slides.map(slide => ({ ...slide, lines: slide.lines.map(line => {
@@ -375,8 +418,12 @@
                 result = { ...inferred, mode: 'auto', missingSections: [],
                     warnings: ['依重複演唱順序推測段落，請核對；投影片分頁不一定是段落。'] };
             } else {
-                result = resultFromSections([section('[1]', pages)], slides, 'auto',
-                    ['沒有可靠段落界線，暫保留為一段。可選每幾頁合併，或貼入有編號的參考歌詞。']);
+                const guessed = guessStructure(pages, options.title);
+                result = guessed
+                    ? resultFromSections(guessed, slides, 'auto',
+                        ['推測的段落：開頭當主歌，結構相同的頁當其他主歌，其餘當副歌。請核對，或改選每幾頁一段。'])
+                    : resultFromSections([section('[1]', pages)], slides, 'auto',
+                        ['沒有可靠段落界線，暫保留為一段。可選每幾頁合併，或貼入有編號的參考歌詞。']);
             }
         }
         const cueWarning = removedCues.size ? `已從歌詞略過箭頭提示（投影片 ${[...removedCues].join('、')}）。` : '';
