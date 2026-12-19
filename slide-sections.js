@@ -336,6 +336,20 @@
 
     // Without labels or repetition, guess the structure: the song opens with a verse, verses share
     // one melody (same line count, similar line lengths), and a chorus often contains the title.
+    // Whether lines contain most of the song title (at least 70%, and 3 characters).
+    function mentionsTitle(lines, title = '') {
+        const titleKey = sectionText(title);
+        if (titleKey.length < 3) return false;
+        const text = sectionText(lines.join(''));
+        const needed = Math.max(3, Math.ceil(titleKey.length * 0.7));
+        for (let size = titleKey.length; size >= needed; size--) {
+            for (let start = 0; start + size <= titleKey.length; start++) {
+                if (text.includes(titleKey.slice(start, start + size))) return true;
+            }
+        }
+        return false;
+    }
+
     function guessStructure(pages, title = '') {
         const units = collapseCycles(pages);
         if (units.length < 2 || units.length > 8) return null;
@@ -346,18 +360,7 @@
             return a.length === b.length && a.every((value, index) => (
                 Math.abs(value - b[index]) <= Math.max(2, 0.3 * Math.max(value, b[index]))));
         };
-        const titleKey = sectionText(title);
-        const containsTitle = unit => {
-            if (titleKey.length < 3) return false;
-            const text = sectionText(unit.lines.join(''));
-            const needed = Math.max(3, Math.ceil(titleKey.length * 0.7));
-            for (let size = titleKey.length; size >= needed; size--) {
-                for (let start = 0; start + size <= titleKey.length; start++) {
-                    if (text.includes(titleKey.slice(start, start + size))) return true;
-                }
-            }
-            return false;
-        };
+        const containsTitle = unit => mentionsTitle(unit.lines, title);
         const verseLike = unit => similar(unit, units[0]);
         let chorusStart = units.findIndex((unit, index) => index > 0 && containsTitle(unit) && !verseLike(unit));
         if (chorusStart < 0) chorusStart = units.findIndex((unit, index) => index > 0 && !verseLike(unit));
@@ -463,7 +466,43 @@
 
     // Stanzas of a hymn without a chorus: a stanza ends with 。！？ when punctuation is kept;
     // otherwise stanzas share one meter, so the grouping whose groups are closest in length wins.
-    function stanzaSections(pages) {
+    // Hymn slides that write the chorus once, after verse 1: verse, chorus, verse, verse…
+    // The verses share a line count and length; the block after verse 1 does not.
+    function onceChorusSections(pages) {
+        const n = pages.length;
+        if (n < 3 || new Set(pages.map(page => exactKey(page.lines))).size < n) return null;
+        const lineCount = group => group.flatMap(page => page.lines).length;
+        const length = group => sectionText(group.flatMap(page => page.lines).join('')).length;
+        let best = null;
+        for (let size = 1; size <= 4; size++) {
+            for (let chorusSize = 1; chorusSize <= 4; chorusSize++) {
+                const rest = n - size - chorusSize;
+                if (rest < size || rest % size) continue;
+                const verses = [pages.slice(0, size)];
+                for (let start = size + chorusSize; start < n; start += size) verses.push(pages.slice(start, start + size));
+                const chorus = pages.slice(size, size + chorusSize);
+                const counts = verses.map(lineCount);
+                if (new Set(counts).size > 1) continue;
+                const lengths = verses.map(length);
+                const mean = lengths.reduce((sum, value) => sum + value, 0) / lengths.length;
+                const spread = Math.sqrt(lengths.reduce((sum, value) => sum + (value - mean) ** 2, 0) / lengths.length) / mean;
+                if (spread > 0.15 || mean < 24 || mean > 160) continue;
+                const chorusLines = lineCount(chorus);
+                const chorusLength = length(chorus);
+                if (chorusLines === counts[0] || Math.abs(chorusLength - mean) / mean < 0.2) continue;
+                if (!best || spread < best.spread) best = { spread, size, chorusSize };
+            }
+        }
+        if (!best) return null;
+        const { size, chorusSize } = best;
+        const sections = [section('[1]', pages.slice(0, size)), section('[chorus]', pages.slice(size, size + chorusSize))];
+        for (let start = size + chorusSize; start < n; start += size) {
+            sections.push(section(`[${Math.min(sections.length, 8)}]`, pages.slice(start, start + size)));
+        }
+        return sections;
+    }
+
+    function stanzaSections(pages, title = '') {
         const n = pages.length;
         if (n < 2 || new Set(pages.map(page => exactKey(page.lines))).size < n) return null;
         const groupsOf = ends => {
@@ -492,8 +531,9 @@
             const spread = Math.sqrt(lengths.reduce((sum, value) => sum + (value - mean) ** 2, 0) / lengths.length) / mean;
             // Stanzas usually end with 。！？ when punctuation was kept.
             const endsWithStop = candidate.filter(group => stop.test(lastLine(group[group.length - 1]))).length / candidate.length;
-            const lines = candidate[0].flatMap(page => page.lines).length;
-            const score = spread - 0.25 * endsWithStop + (lines >= 4 && lines <= 8 ? 0 : 0.08);
+            // A stanza is usually about 24–120 characters, however its lines are broken.
+            const plausible = mean >= 24 && mean <= 120;
+            const score = spread - 0.25 * endsWithStop + (plausible ? 0 : 0.08);
             if (!best || score < best.score - 0.02) best = { score, spread, candidate };
         }
         // Stanzas can span different numbers of slides: also try ending a stanza at every page
@@ -514,6 +554,17 @@
         }
         const groups = best && best.spread <= 0.2 ? best.candidate : null;
         if (!groups || groups.length < 2) return null;
+        // Verses sung to one tune share a line count: a second block that differs from all of
+        // them is the chorus, written once after verse 1.
+        const counts = groups.map(group => group.flatMap(page => page.lines).length);
+        const others = counts.filter((_, index) => index !== 1);
+        const linesOf = group => group.flatMap(page => page.lines);
+        const titledChorus = mentionsTitle(linesOf(groups[1]), title)
+            && !groups.some((group, index) => index !== 1 && mentionsTitle(linesOf(group), title));
+        if (groups.length >= 3 && new Set(others).size === 1 && (counts[1] !== others[0] || titledChorus)) {
+            return groups.map((group, index) => section(
+                index === 1 ? '[chorus]' : `[${Math.min(index ? index : 1, 8)}]`, group));
+        }
         return groups.map((group, index) => section(`[${Math.min(index + 1, 8)}]`, group));
     }
 
@@ -555,7 +606,7 @@
             // Repetition counts matter to inference; do not remove performance copies first.
             const inferred = importer().consolidateSong(lyricSlides);
             const hymn = chorusSeparatedSections(pages);
-            const stanzas = !hymn && (sharedLineStanzas(pages) || stanzaSections(pages));
+            const stanzas = !hymn && (sharedLineStanzas(pages) || stanzaSections(pages, options.title) || onceChorusSections(pages));
             if (hymn) {
                 result = { ...resultFromSections(hymn, slides, 'auto',
                     ['依重複出現的副歌分段：兩次副歌之間為一段主歌。請核對。']) };

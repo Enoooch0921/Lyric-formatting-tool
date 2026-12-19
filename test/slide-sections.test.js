@@ -287,3 +287,10 @@ test('without labels or repeats, the opening verse and same-shaped pages are ver
     result = consolidateSlides(slides([['開頭主歌的第一句', '主歌第二句'], ['我愛祢耶穌', '再一句', '再兩句']]), { title: '我愛祢耶穌' });
     assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[chorus]']);
 });
+
+test('a hymn that writes its chorus once after verse 1 labels that block as the chorus', () => {
+    const verse = n => [`第${n}節開頭的歌詞甲乙丙丁，`, `第${n}節第二句戊己庚辛，`, `第${n}節第三句壬癸子丑，`, `第${n}節結尾寅卯辰巳。`];
+    const chorus = ['副歌只寫一次的第一句歌詞，', '副歌結尾的一句也很長很長很長很長。'];
+    const result = consolidateSlides(slides([verse(1), chorus, verse(2), verse(3)]));
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[chorus]', '[2]', '[3]']);
+});
