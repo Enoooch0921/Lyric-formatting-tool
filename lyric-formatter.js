@@ -198,7 +198,8 @@
 
             const section = parseSectionLine(normalizedLine, { allowCompactShortcuts: true });
             const content = cleanLyricContent(section ? section.content : normalizedLine);
-            if (section) formattedLines.push(section.label);
+            // Skip a repeated label on the next line (e.g. "Chorus" then "副歌") to avoid an empty section.
+            if (section && formattedLines[formattedLines.length - 1] !== section.label) formattedLines.push(section.label);
             if (!content) continue;
 
             if (preserveLineBreaks) {

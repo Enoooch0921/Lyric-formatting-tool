@@ -67,8 +67,8 @@ test('maps Pro Chorus typo variants to prechorus', () => {
 });
 
 test('formats Verse and Verse Two as EasySlides sections and preserves inline lyrics', () => {
-    assert.equal(formatLyricsText('Verse\n第一段\nChorus\n副歌\nVerse Two\n第二段', 12),
-        '[1]\n第一段\n\n[chorus]\n副歌\n\n[2]\n第二段');
+    assert.equal(formatLyricsText('Verse\n主啊我讚美\nChorus\n哈利路亞\nVerse Two\n恩典夠用', 12),
+        '[1]\n主啊我讚美\n\n[chorus]\n哈利路亞\n\n[2]\n恩典夠用');
     for (const heading of ['[Verse] 第一段', 'ＶＥＲＳＥ：第一段', 'Verse One: 第一段']) {
         assert.deepEqual(parseSectionLine(heading), { label: '[1]', content: '第一段' });
     }
@@ -168,8 +168,8 @@ test('wrap mode fits unspaced Chinese lines without adding spaces to their lyric
 });
 
 test('keeps recognized EasySlides headings out of the displayed lyrics', () => {
-    assert.equal(formatLyricsText('Intro\n引言\nChorus 2\n下一段\n[PreChorus3]\n第三段\n[Bridge 4]\n第四段\nTag\n再唱\nEnding\n末句', 13),
-        '[intro]\n引言\n\n[chorus2]\n下一段\n\n[prechorus3]\n第三段\n\n[bridge4]\n第四段\n\n[tag]\n再唱\n\n[ending]\n末句');
+    assert.equal(formatLyricsText('Intro\n引言\nChorus 2\n下一段\n[PreChorus3]\n三唱\n[Bridge 4]\n四唱\nTag\n再唱\nEnding\n末句', 13),
+        '[intro]\n引言\n\n[chorus2]\n下一段\n\n[prechorus3]\n三唱\n\n[bridge4]\n四唱\n\n[tag]\n再唱\n\n[ending]\n末句');
     assert.equal(parseSectionLine('Tag me later'), null);
     assert.equal(parseSectionLine('Ending with praise'), null);
 });
@@ -186,4 +186,8 @@ test('Chinese EasySlides labels work in the editor without eating lyrics that st
     assert.equal(formatLyricsText('一、主啊\n(二)讚美\n第三段 恩典\n主歌四:平安\n副歌:哈利路亞\n前副歌\n橋段 祢是\n前奏\n結尾', 13),
         '[1]\n主啊\n\n[2]\n讚美\n\n[3]\n恩典\n\n[4]\n平安\n\n[chorus]\n哈利路亞\n\n[prechorus]\n[bridge]\n祢是\n\n[intro]\n[ending]');
     assert.equal(formatLyricsText('一生跟隨祢\n第一次\n副歌哈利', 13), '一生跟隨祢\n\n第一次\n\n副歌哈利');
+});
+
+test('a bilingual label pair such as Chorus then 副歌 yields one EasySlides label', () => {
+    assert.equal(formatLyricsText('Chorus\n副歌\n哈利路亞\nVerse 2\n第二段\n恩典', 13), '[chorus]\n哈利路亞\n\n[2]\n恩典');
 });
