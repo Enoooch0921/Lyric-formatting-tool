@@ -243,3 +243,15 @@ test('parses supported labels and rejects invalid references and grouping option
     assert.throws(() => consolidateSlides(slides(hymn[0]), { pagesPerSection: 5 }), /1 到 4/);
     assert.throws(() => consolidateSlides([]), /沒有可匯入/);
 });
+
+test('slide markers such as V_01, C_03 and B_06 define sections and are removed from the lyrics', () => {
+    const verseA = ['第一段甲', '第一段乙'];
+    const verseB = ['第二段甲', '第二段乙'];
+    const chorus = ['副歌甲', '副歌乙'];
+    const bridge = ['橋段甲'];
+    const result = consolidateSlides(slides([
+        [...verseA, 'V_01'], [...verseA, 'V_02'], [...chorus, 'C_03'], [...verseB, 'V_04'],
+        [...chorus, 'C_05'], [...bridge, 'B_06'], [...bridge, 'B_07'], [...chorus, 'C_08'], [...chorus, 'C-09']
+    ]));
+    assert.equal(result.text, '[1]\n第一段甲\n第一段乙\n\n[chorus]\n副歌甲\n副歌乙\n\n[2]\n第二段甲\n第二段乙\n\n[bridge]\n橋段甲');
+});

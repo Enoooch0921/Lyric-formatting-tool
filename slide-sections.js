@@ -291,6 +291,49 @@
         return sections.size ? { sections, cuePages, endingRepeated } : null;
     }
 
+    // Many church decks mark each slide with a small code such as V_01, C_03 or B_06:
+    // the letter is the section type, the number is just the slide's position.
+    const slideMarker = /^(vs?|verse|c|ch|chorus|b|br|bridge|p|pc|pre|e|end|ending|t|tag|i|in|intro)(?:[_\-.]\d{1,3}|\s?\d{2,3})$/i;
+    // V1 or C2 stay explicit section labels (verse 1, chorus 2); a marker needs V_01, C-03 or B06.
+    const markerTypes = { v: 'verse', vs: 'verse', verse: 'verse', c: 'chorus', ch: 'chorus', chorus: 'chorus',
+        b: 'bridge', br: 'bridge', bridge: 'bridge', p: 'prechorus', pc: 'prechorus', pre: 'prechorus',
+        e: 'ending', end: 'ending', ending: 'ending', t: 'tag', tag: 'tag', i: 'intro', in: 'intro', intro: 'intro' };
+
+    function stripSlideMarkers(slides) {
+        let marked = 0;
+        const result = slides.map(slide => {
+            let type = null;
+            const lines = slide.lines.filter(line => {
+                const match = line.normalize('NFKC').trim().match(slideMarker);
+                if (!match) return true;
+                type = markerTypes[match[1].toLowerCase()];
+                return false;
+            });
+            if (type) marked++;
+            return { ...slide, lines, markerType: type };
+        });
+        return marked && marked * 2 >= slides.length ? result : null;
+    }
+
+    function markerSections(markedSlides) {
+        const blocks = [];
+        let type = 'verse';
+        markedSlides.forEach(slide => {
+            type = slide.markerType || type;
+            const last = blocks[blocks.length - 1];
+            if (last && last.type === type) last.slides.push(slide);
+            else blocks.push({ type, slides: [slide] });
+        });
+        const verseNumbers = new Map();
+        return blocks.map(block => {
+            const pages = pagesFromSlides(block.slides);
+            if (block.type !== 'verse') return section(`[${block.type}]`, pages);
+            const key = exactKey(collapseCycles(pages).flatMap(page => page.lines));
+            if (!verseNumbers.has(key)) verseNumbers.set(key, Math.min(verseNumbers.size + 1, 8));
+            return section(`[${verseNumbers.get(key)}]`, pages);
+        }).filter(item => item.lines.length);
+    }
+
     function consolidateSlides(slides, options = {}) {
         const removedCues = new Set();
         const lyricSlides = slides.map(slide => ({ ...slide, lines: slide.lines.map(line => {
@@ -298,11 +341,15 @@
             if (cleaned !== line) removedCues.add(slide.index);
             return cleaned;
         }) }));
-        const pages = pagesFromSlides(lyricSlides);
+        const markedSlides = stripSlideMarkers(lyricSlides);
+        const pages = pagesFromSlides(markedSlides || lyricSlides);
         if (!pages.length) throw new Error('這首歌沒有可匯入的歌詞。');
-        const explicit = explicitSections(pages);
+        const explicit = markedSlides ? true : explicitSections(pages);
         let result;
-        if (explicit) {
+        if (markedSlides) {
+            result = resultFromSections(markerSections(markedSlides), slides, 'explicit',
+                ['依投影片上的 V／C／B 等標記分段，重複的段落只保留一次。']);
+        } else if (explicit) {
             result = resultFromSections(explicit, slides, 'explicit', ['已有明確段落標記，優先依標記合併分頁，不套用固定頁數。']);
         } else if (options.pagesPerSection && options.pagesPerSection !== 'auto') {
             const size = Number(options.pagesPerSection);

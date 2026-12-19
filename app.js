@@ -302,8 +302,10 @@ function renderSongChoices(activeIndex = 0, focusSummary = false) {
 }
 
 async function readImport(file) {
-    if (/\.docx$/i.test(file.name)) {
-        const data = await DocxLyricImporter.parseDocxFile(file);
+    if (/\.docx?$/i.test(file.name)) {
+        const data = /\.doc$/i.test(file.name)
+            ? await DocLyricImporter.parseDocFile(file)
+            : await DocxLyricImporter.parseDocxFile(file);
         return {
             songs: DocxLyricImporter.detectSongs(data.paragraphs).map(song => prepareSong(song,
                 `Word 文字段 ${song.startParagraph}–${song.endParagraph}`,
@@ -336,7 +338,7 @@ async function readImport(file) {
         };
     }
 
-    throw new Error('請選擇 PPT、PPTX、DOCX、TXT、MD、LRC、SRT 或 VTT 檔案。舊版 DOC、RTF 可先另存成 DOCX 或 TXT。');
+    throw new Error('請選擇 PPT、PPTX、DOC、DOCX、TXT、MD、LRC、SRT 或 VTT 檔案。PDF、RTF 可先另存成 DOCX 或 TXT。');
 }
 
 async function handleLyricFile(file) {
