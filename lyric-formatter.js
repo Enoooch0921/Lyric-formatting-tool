@@ -69,9 +69,33 @@
         return makeSection(tag === 'c' ? 'chorus' : tag === 'b' ? 'bridge' : 'prechorus', match[4]);
     }
 
+    // Repeat markers such as (x2), ×2, *2, 2x, (2次), (重複) are instructions, not lyrics.
+    const repeatMarker = /(?:^|\s)(?:[(\[【〔]\s*(?:[x×*]\s*\d+|\d+\s*[x×]|\d+\s*[次遍]|重複|重复|反覆|反复|repeat)\s*[)\]】〕]|[x×*]\s*\d+|\d+\s*[x×])(?=\s|$)/giu;
+
+    function stripRepeatMarkers(text) {
+        return text.replace(repeatMarker, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    const openBrackets = '\\[【〔〖『「《(';
+    const closeBrackets = '\\]】〕〗』」》)';
+    const bracketedHeading = new RegExp(`^[${openBrackets}]\\s*([^${closeBrackets}]+?)\\s*[${closeBrackets}]\\s*(.*)$`, 'u');
+
+    // 【副歌】, 〔主歌一〕, (Chorus) and [副歌] are clear headings, so Chinese labels are accepted
+    // inside brackets even when importing files.
+    function parseBracketedHeading(normalized) {
+        const match = normalized.match(bracketedHeading);
+        // "(C) 2020" is a copyright line, not a chorus.
+        if (!match || (normalized.startsWith('(') && /^[cbp]$/i.test(match[1]))) return null;
+        const inner = parseSectionLine(match[1], { allowCompactShortcuts: true });
+        return inner && !stripRepeatMarkers(inner.content) ? makeSection(inner.label.slice(1, -1), match[2]) : null;
+    }
+
     function parseSectionLine(line, { allowCompactShortcuts = false } = {}) {
         const normalized = normalizeLine(line);
         if (!normalized) return null;
+
+        const bracketed = parseBracketedHeading(normalized);
+        if (bracketed) return bracketed;
 
         if (allowCompactShortcuts) {
             const compact = parseCompactShortcut(normalized);
@@ -198,7 +222,7 @@
             }
 
             const section = parseSectionLine(normalizedLine, { allowCompactShortcuts: true });
-            const content = cleanLyricContent(section ? section.content : normalizedLine);
+            const content = cleanLyricContent(stripRepeatMarkers(section ? section.content : normalizedLine));
             // EasySlides has no intro section, so an Intro or 前奏 heading is dropped from the output.
             const label = section && section.label !== '[intro]' ? section.label : '';
             // Skip a repeated label on the next line (e.g. "Chorus" then "副歌") to avoid an empty section.

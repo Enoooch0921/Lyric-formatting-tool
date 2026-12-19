@@ -201,3 +201,18 @@ test('orphan protection keeps a short last Chinese word on the same line', () =>
     assert.equal(formatLyricsText('我要一生一世讚美祢 哈利路亞', 13), '我要一生一世讚美祢 哈利路亞');
     assert.equal(formatLyricsText('生命裡的每一天有新的恩典與慈愛', 13), '生命裡的每一天有新的恩典與慈愛');
 });
+
+test('repeat markers such as (x2), ×2, *2, 2x, (2次) and (重複) are removed', () => {
+    assert.equal(formatLyricsText('哈利路亞 (x2)\n讚美歸給祢 ×2\n讚美 *2\n祢配得 2x\n榮耀 (2次)\n平安 （重複）\nChorus x2\n恩典\nx2\n阿們 X3', 13),
+        '哈利路亞\n\n讚美歸給祢\n\n讚美\n\n祢配得\n\n榮耀\n\n平安\n\n[chorus]\n恩典\n\n阿們');
+    assert.equal(formatLyricsText('我要讚美祢2次\n5x5 很多', 13), '我要讚美祢2次\n\n5x5 很多');
+});
+
+test('full-width and other bracketed headings become EasySlides labels', () => {
+    assert.equal(formatLyricsText('【副歌】\n榮耀\n〔主歌二〕恩典\n【前副歌】x2\n平安\n(Chorus)\n「橋段」\n喜樂\n【結尾】\n阿們', 13),
+        '[chorus]\n榮耀\n\n[2]\n恩典\n\n[prechorus]\n平安\n\n[chorus]\n[bridge]\n喜樂\n\n[ending]\n阿們');
+    assert.equal(parseSectionLine('【副歌】').label, '[chorus]');
+    assert.equal(parseSectionLine('(祢是我的力量)'), null);
+    assert.equal(parseSectionLine('(C) 2020 Worship Music'), null);
+    assert.equal(formatLyricsText('【註】這是註解', 13), '註 這是註解');
+});
