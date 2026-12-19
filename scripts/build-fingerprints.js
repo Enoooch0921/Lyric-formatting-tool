@@ -7,7 +7,7 @@ const path = require('path');
 const { fingerprint, normalize } = require('../song-library.js');
 
 const label = /^\[\s*(verse|chorus|pre-?\s?chorus|bridge|tag|vamp|ending|outro|coda|rap|refrain|hook|interlude|instrumental|intro)\s*(\d*)\s*\]$/i;
-const credit = /^(詞|曲|詞曲|詞\s*[、\/&]\s*曲|作詞|作曲|中文詞|英文詞|原曲|譯詞)\s*[:：]/;
+const credit = /^(經文摘編|經文|詞|曲|詞曲|詞\s*[、\/&]\s*曲|作詞|作曲|中文詞|英文詞|原曲|譯詞)\s*[:：]/;
 const separator = /^[—\-_=─－]{2,}/;
 
 function easySlidesLabel(name, number) {
@@ -21,9 +21,11 @@ function easySlidesLabel(name, number) {
 }
 
 // "有你在的地方 Home Is Where You Are" → "有你在的地方"; an English-only title stays whole.
+// Medley lists put a number and a time before the title: "3. 09:49 十架的大能 The Power…".
 function chineseTitle(line) {
-    const match = line.match(/^[^A-Za-z]*\p{Script=Han}[^A-Za-z]*/u);
-    return (match ? match[0] : line).replace(/^\d+\.\s*(\d+:)?\d+:\d+\s*/, '').replace(/[\s(（\[【]+$/, '').trim();
+    const bare = line.replace(/^(\d+\s*[.、]\s*)?((\d+:)?\d+:\d+\s*)?/, '').trim();
+    const match = bare.match(/^[^A-Za-z]*\p{Script=Han}[^A-Za-z]*/u);
+    return (match ? match[0] : bare).replace(/[\s(（\[【]+$/, '').trim();
 }
 
 function songsIn(description) {
