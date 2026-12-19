@@ -377,6 +377,146 @@
         return sections.map(item => section(item.label, item.pages));
     }
 
+    // Hymn-like structure: pages that come back (the chorus) separate the verses. Everything
+    // between two choruses is one verse, however many slides it spans. A different-shaped
+    // stretch after two choruses is the bridge.
+    function chorusSeparatedSections(pages) {
+        const keys = pages.map(page => exactKey(page.lines));
+        const counts = new Map();
+        keys.forEach(key => counts.set(key, (counts.get(key) || 0) + 1));
+        const positions = key => keys.flatMap((item, index) => item === key ? [index] : []);
+        // Pages that always come right after the opening page belong to verse 1 sung again,
+        // not to a chorus (some hymns repeat the first stanza at the end).
+        const opening = positions(keys[0]);
+        const verseTied = new Set([keys[0]]);
+        for (let offset = 1; offset < keys.length; offset++) {
+            const shifted = positions(keys[offset]);
+            if (shifted.length !== opening.length || shifted.some((value, index) => value !== opening[index] + offset)) break;
+            verseTied.add(keys[offset]);
+        }
+        const repeated = keys.map(key => counts.get(key) >= 2 && !verseTied.has(key));
+        if (!repeated.some(Boolean)) return null;
+        const stretches = [];
+        pages.forEach((page, index) => {
+            const last = stretches[stretches.length - 1];
+            if (last && last.chorus === repeated[index]) last.pages.push(page);
+            else stretches.push({ chorus: repeated[index], pages: [page] });
+        });
+        const verses = stretches.filter(item => !item.chorus);
+        const choruses = stretches.filter(item => item.chorus);
+        if (verses.length < 2 || choruses.length < 2) return null;
+        // Compare whole stanzas by length: line breaks inside a stanza vary between slides.
+        const size = stretch => sectionText(stretch.pages.flatMap(page => page.lines).join('')).length;
+        const lastVerse = verses[verses.length - 1];
+        const isBridge = stretch => stretch === lastVerse && verses.length >= 3
+            && size(stretch) < 0.7 * Math.min(...verses.slice(0, -1).map(size));
+        let chorusesSeen = 0;
+        let hasBridge = false;
+        const verseNumbers = new Map();
+        return stretches.map(stretch => {
+            if (stretch.chorus) {
+                chorusesSeen++;
+                return section('[chorus]', stretch.pages);
+            }
+            if (!hasBridge && chorusesSeen >= 2 && isBridge(stretch)) {
+                hasBridge = true;
+                return section('[bridge]', stretch.pages);
+            }
+            // The same verse sung again keeps its number.
+            const key = exactKey(stretch.pages.flatMap(page => page.lines));
+            if (!verseNumbers.has(key)) verseNumbers.set(key, Math.min(verseNumbers.size + 1, 8));
+            return section(`[${verseNumbers.get(key)}]`, stretch.pages);
+        });
+    }
+
+    // Stanzas without a chorus that share an opening or closing line ("頭尾相連").
+    function sharedLineStanzas(pages) {
+        if (pages.length < 2) return null;
+        // Whole pages that come back are a chorus pattern, handled elsewhere.
+        if (new Set(pages.map(page => exactKey(page.lines))).size < pages.length) return null;
+        const firstLines = pages.map(page => page.lines[0]);
+        const lastLines = pages.map(page => page.lines[page.lines.length - 1]);
+        const frequent = lines => {
+            const counts = new Map();
+            lines.forEach(line => counts.set(line, (counts.get(line) || 0) + 1));
+            return [...counts].find(([, count]) => count >= 2)?.[0];
+        };
+        const opening = frequent(firstLines);
+        const closing = frequent(lastLines);
+        const stanzas = [];
+        if (opening !== undefined && firstLines[0] === opening) {
+            pages.forEach((page, index) => {
+                if (firstLines[index] === opening || !stanzas.length) stanzas.push([page]);
+                else stanzas[stanzas.length - 1].push(page);
+            });
+        } else if (closing !== undefined && lastLines[pages.length - 1] === closing) {
+            let current = [];
+            pages.forEach((page, index) => {
+                current.push(page);
+                if (lastLines[index] === closing) { stanzas.push(current); current = []; }
+            });
+            if (current.length) stanzas.push(current);
+        }
+        if (stanzas.length < 2) return null;
+        return stanzas.map((stanza, index) => section(`[${Math.min(index + 1, 8)}]`, stanza));
+    }
+
+    // Stanzas of a hymn without a chorus: a stanza ends with 。！？ when punctuation is kept;
+    // otherwise stanzas share one meter, so the grouping whose groups are closest in length wins.
+    function stanzaSections(pages) {
+        const n = pages.length;
+        if (n < 2 || new Set(pages.map(page => exactKey(page.lines))).size < n) return null;
+        const groupsOf = ends => {
+            const groups = [];
+            let current = [];
+            pages.forEach((page, index) => {
+                current.push(page);
+                if (ends(index)) { groups.push(current); current = []; }
+            });
+            if (current.length) groups.push(current);
+            return groups;
+        };
+        const stop = /[。！？!?]["”」』’)）]?$/u;
+        const lastLine = page => page.lines[page.lines.length - 1].normalize('NFKC').trim();
+        const length = group => sectionText(group.flatMap(page => page.lines).join('')).length;
+        let best = null;
+        for (let size = 1; size <= 4; size++) {
+            if (n % size || n / size < 2) continue;
+            const candidate = groupsOf(index => (index + 1) % size === 0);
+            // Stanzas sung to one tune have the same number of lines.
+            const lineCounts = candidate.map(group => group.flatMap(page => page.lines).length);
+            const fewest = Math.min(...lineCounts);
+            if (Math.max(...lineCounts) - fewest > (fewest >= 4 ? 1 : 0)) continue;
+            const lengths = candidate.map(length);
+            const mean = lengths.reduce((sum, value) => sum + value, 0) / lengths.length;
+            const spread = Math.sqrt(lengths.reduce((sum, value) => sum + (value - mean) ** 2, 0) / lengths.length) / mean;
+            // Stanzas usually end with 。！？ when punctuation was kept.
+            const endsWithStop = candidate.filter(group => stop.test(lastLine(group[group.length - 1]))).length / candidate.length;
+            const lines = candidate[0].flatMap(page => page.lines).length;
+            const score = spread - 0.25 * endsWithStop + (lines >= 4 && lines <= 8 ? 0 : 0.08);
+            if (!best || score < best.score - 0.02) best = { score, spread, candidate };
+        }
+        // Stanzas can span different numbers of slides: also try ending a stanza at every page
+        // that ends with 。！？, merging pieces that are clearly shorter than a stanza.
+        if (stop.test(lastLine(pages[n - 1]))) {
+            const pieces = groupsOf(index => stop.test(lastLine(pages[index])));
+            const longest = Math.max(...pieces.map(length));
+            const merged = [];
+            pieces.forEach(piece => {
+                const last = merged[merged.length - 1];
+                if (last && length(last) < 0.6 * longest) last.push(...piece);
+                else merged.push([...piece]);
+            });
+            const lengths = merged.map(length);
+            const mean = lengths.reduce((sum, value) => sum + value, 0) / lengths.length;
+            const spread = Math.sqrt(lengths.reduce((sum, value) => sum + (value - mean) ** 2, 0) / lengths.length) / mean;
+            if (merged.length >= 2 && (!best || spread - 0.05 < best.spread)) best = { spread, candidate: merged };
+        }
+        const groups = best && best.spread <= 0.2 ? best.candidate : null;
+        if (!groups || groups.length < 2) return null;
+        return groups.map((group, index) => section(`[${Math.min(index + 1, 8)}]`, group));
+    }
+
     function consolidateSlides(slides, options = {}) {
         const removedCues = new Set();
         const lyricSlides = slides.map(slide => ({ ...slide, lines: slide.lines.map(line => {
@@ -414,7 +554,15 @@
         } else {
             // Repetition counts matter to inference; do not remove performance copies first.
             const inferred = importer().consolidateSong(lyricSlides);
-            if (inferred.sections.some(item => /chorus|bridge/.test(item.label))) {
+            const hymn = chorusSeparatedSections(pages);
+            const stanzas = !hymn && (sharedLineStanzas(pages) || stanzaSections(pages));
+            if (hymn) {
+                result = { ...resultFromSections(hymn, slides, 'auto',
+                    ['依重複出現的副歌分段：兩次副歌之間為一段主歌。請核對。']) };
+            } else if (stanzas) {
+                result = resultFromSections(stanzas, slides, 'auto',
+                    ['推測為分節詩歌：依句尾標點、相同開頭／結尾句或每節字數分段。請核對。']);
+            } else if (inferred.sections.some(item => /chorus|bridge/.test(item.label))) {
                 result = { ...inferred, mode: 'auto', missingSections: [],
                     warnings: ['依重複演唱順序推測段落，請核對；投影片分頁不一定是段落。'] };
             } else {

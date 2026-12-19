@@ -10,13 +10,33 @@ const hymn = Array.from({ length: 5 }, (_, index) => [
 ]);
 const reference = hymn.map((pages, index) => `${index + 1}.\n${pages.flat().join('，')}`).join('\n\n');
 
-test('automatic mode does not label eight hymn pages as eight verses', () => {
+test('automatic mode groups eight hymn pages into four two-page stanzas, not eight verses', () => {
     const pages = [hymn[0], hymn[1], hymn[2], hymn[4]].flat();
     const result = consolidateSlides(slides([...pages, pages[7]]));
     assert.equal(result.mode, 'auto');
-    assert.deepEqual(result.sections.map(item => item.label), ['[1]']);
-    assert.deepEqual(result.sections[0].lines, pages.flat());
-    assert.match(result.warnings.join(' '), /沒有可靠段落界線/);
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[2]', '[3]', '[4]']);
+    assert.deepEqual(result.sections.map(item => item.lines), [hymn[0], hymn[1], hymn[2], hymn[4]].map(item => item.flat()));
+    assert.match(result.warnings.join(' '), /分節詩歌/);
+});
+
+test('verses separated by a repeated chorus: one verse between choruses, however many slides', () => {
+    const verse = n => [[`第${n}節第一句歌詞內容`, `第${n}節第二句歌詞內容`], [`第${n}節第三句歌詞內容`, `第${n}節第四句歌詞內容`]];
+    const chorus = [['副歌第一句 讚美主', '副歌第二句 哈利路亞']];
+    const result = consolidateSlides(slides([...verse(1), ...chorus, ...verse(2), ...chorus, ...verse(3), ...chorus, ...verse(4), ...chorus]));
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[chorus]', '[2]', '[3]', '[4]']);
+});
+
+test('a hymn that repeats its first stanza at the end keeps verse 1 and finds the chorus', () => {
+    const verse = n => [[`第${n}節第一句歌詞內容`, `第${n}節第二句歌詞內容`], [`第${n}節第三句歌詞內容`, `第${n}節第四句歌詞內容`]];
+    const chorus = [['副歌第一句 讚美主', '副歌第二句 哈利路亞']];
+    const result = consolidateSlides(slides([...verse(1), ...chorus, ...verse(2), ...chorus, ...verse(1), ...chorus]));
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[chorus]', '[2]']);
+});
+
+test('stanzas sharing an opening line are split at that line', () => {
+    const stanza = n => [['每節開頭都相同的一句', `第${n}節第二句歌詞內容`], [`第${n}節第三句歌詞內容`, `第${n}節第四句歌詞內容`]];
+    const result = consolidateSlides(slides([...stanza(1), ...stanza(2), ...stanza(3)]));
+    assert.deepEqual(result.sections.map(item => item.label), ['[1]', '[2]', '[3]']);
 });
 
 test('automatic mode retains existing verse/chorus inference using the full performance sequence', () => {
