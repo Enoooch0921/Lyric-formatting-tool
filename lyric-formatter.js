@@ -163,9 +163,10 @@
         for (const [index, segment] of segments.entries()) {
             const length = getVisualLength(segment.text);
             const space = currentLine ? segment.leadingSpace : '';
-            const lastEnglishWord = index === segments.length - 1 && /\p{Script=Latin}/u.test(segment.text)
-                && !han.test(currentLine) && !han.test(segment.text);
-            const tolerance = lastEnglishWord ? Math.min(8, Math.max(5, Math.ceil(visualLimit * 0.3))) : 0;
+            // Orphan protection: let the last word of a line overflow a little instead of
+            // leaving it alone on the next slide (applies to Chinese and English alike).
+            const isLastSegment = index === segments.length - 1;
+            const tolerance = isLastSegment ? Math.min(8, Math.max(5, Math.ceil(visualLimit * 0.3))) : 0;
 
             if (currentLine && currentLength + space.length + length > visualLimit + tolerance) {
                 wrapped.push(currentLine);

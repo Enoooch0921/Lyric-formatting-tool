@@ -196,3 +196,8 @@ test('EasySlides has no intro section, so Intro and 前奏 headings are dropped'
     assert.equal(formatLyricsText('Intro\n[intro]\n前奏\n[1]\n主啊', 13), '[1]\n主啊');
     assert.equal(formatLyricsText('Intro\n[intro]\n前奏\n[1]\n主啊', 13, { preserveLineBreaks: true }), '[1]\n主啊');
 });
+
+test('orphan protection keeps a short last Chinese word on the same line', () => {
+    assert.equal(formatLyricsText('我要一生一世讚美祢 哈利路亞', 13), '我要一生一世讚美祢 哈利路亞');
+    assert.equal(formatLyricsText('生命裡的每一天有新的恩典與慈愛', 13), '生命裡的每一天有新的恩典與慈愛');
+});
