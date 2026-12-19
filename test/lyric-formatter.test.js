@@ -216,3 +216,9 @@ test('full-width and other bracketed headings become EasySlides labels', () => {
     assert.equal(parseSectionLine('(C) 2020 Worship Music'), null);
     assert.equal(formatLyricsText('【註】這是註解', 13), '註 這是註解');
 });
+
+test('headings from published lyrics map to EasySlides tags', () => {
+    const input = '[Verse]\n平安聖誕之夜\n\n[Chorus]\n獻上我敬拜\n\n[Rap]\n哈利路亞救主降臨\n\n[Interlude]\n\n[Outro]\n最後一句\n\nRefrain:\n再唱一次';
+    assert.equal(formatLyricsText(input, 13, { preserveLineBreaks: true }),
+        '[1]\n平安聖誕之夜\n\n[chorus]\n獻上我敬拜\n\n[bridge]\n哈利路亞救主降臨\n\n[ending]\n最後一句\n\n[chorus]\n再唱一次');
+});

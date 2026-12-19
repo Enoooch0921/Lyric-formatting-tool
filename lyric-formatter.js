@@ -124,6 +124,15 @@
         match = normalized.match(/^(?:\[\s*(intro|tag|ending)\s*\]|(intro|tag|ending)(?=\s*(?:[:.]|$)))\s*(?:[:.]\s*)?(.*)$/i);
         if (match) return makeSection((match[1] || match[2]).toLowerCase(), match[3]);
 
+        // Other headings in published lyrics (YouTube descriptions, chord charts). EasySlides has
+        // no such sections: map each to the closest tag; instrumental parts become intro (dropped).
+        match = normalized.match(/^(?:\[\s*(outro|coda|refrain|hook|rap|vamp|interlude|instrumental)\s*\]|(outro|coda|refrain|hook|rap|vamp|interlude|instrumental)(?=\s*(?::|$)))\s*:?\s*(.*)$/i);
+        if (match) {
+            const tag = { outro: 'ending', coda: 'ending', refrain: 'chorus', hook: 'chorus', rap: 'bridge', vamp: 'tag',
+                interlude: 'intro', instrumental: 'intro' }[(match[1] || match[2]).toLowerCase()];
+            return makeSection(tag, match[3]);
+        }
+
         match = normalized.match(/^\[?\s*(pre[\s-]?chorus|chorus|bridge)\s*([1-4])(?:\s*\]|(?=\s|[:.]|$))\s*(?:[:.]\s*)?(.*)$/i);
         if (match) {
             const tag = match[1].toLowerCase().replace(/[\s-]/g, '');
@@ -217,7 +226,8 @@
         for (const rawLine of inputLyrics.split(/\r\n?|\n/)) {
             const normalizedLine = normalizeLine(rawLine);
             if (!normalizedLine) {
-                if (preserveLineBreaks) formattedLines.push('');
+                // One blank line ends a slide; more would add empty slides (e.g. after a dropped heading).
+                if (preserveLineBreaks && formattedLines[formattedLines.length - 1] !== '') formattedLines.push('');
                 continue;
             }
 
