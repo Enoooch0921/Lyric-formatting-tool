@@ -181,3 +181,9 @@ test('typed shortcuts work when written directly before Chinese lyrics', () => {
     // Importers stay strict so slide text such as "3天" is not mistaken for a verse tag.
     assert.equal(parseSectionLine('c哈利路亞'), null);
 });
+
+test('Chinese EasySlides labels work in the editor without eating lyrics that start with 一', () => {
+    assert.equal(formatLyricsText('一、主啊\n(二)讚美\n第三段 恩典\n主歌四:平安\n副歌:哈利路亞\n前副歌\n橋段 祢是\n前奏\n結尾', 13),
+        '[1]\n主啊\n\n[2]\n讚美\n\n[3]\n恩典\n\n[4]\n平安\n\n[chorus]\n哈利路亞\n\n[prechorus]\n[bridge]\n祢是\n\n[intro]\n[ending]');
+    assert.equal(formatLyricsText('一生跟隨祢\n第一次\n副歌哈利', 13), '一生跟隨祢\n\n第一次\n\n副歌哈利');
+});

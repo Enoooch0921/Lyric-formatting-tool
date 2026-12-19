@@ -40,7 +40,28 @@
 
     // Typed shortcuts such as "c哈利路亞", "p前副歌", "v1主啊" or "1主啊": a tag directly
     // followed by Chinese lyrics, without a space. Only used for text typed in the editor.
+    const chineseNumbers = '一二三四五六七八';
+
+    function verseNumber(value) {
+        return chineseNumbers.includes(value) ? chineseNumbers.indexOf(value) + 1 : Number(value);
+    }
+
+    // Chinese labels typed for EasySlides: 一. 一、 (一) 第一段 主歌一 副歌 前副歌 橋段.
+    // A bare 一 is never a tag, because many lyrics start with it (一生、一切).
+    function parseChineseShortcut(normalized) {
+        const n = `[${chineseNumbers}]`;
+        let match = normalized.match(new RegExp(`^(?:\\(\\s*(${n})\\s*\\)|(${n})\\s*[.、:]|第\\s*(${n}|[1-8])\\s*段|主歌\\s*(${n}|[1-8]))\\s*[.、:]?\\s*(.*)$`, 'u'));
+        if (match) return makeSection(verseNumber(match[1] || match[2] || match[3] || match[4]), match[5]);
+
+        match = normalized.match(/^(前副歌|副歌|橋段|前奏|結尾)(?=\s|[.、:]|$)\s*[.、:]?\s*(.*)$/u);
+        if (!match) return null;
+        const tag = { 前副歌: 'prechorus', 副歌: 'chorus', 橋段: 'bridge', 前奏: 'intro', 結尾: 'ending' }[match[1]];
+        return makeSection(tag, match[2]);
+    }
+
     function parseCompactShortcut(normalized) {
+        const chinese = parseChineseShortcut(normalized);
+        if (chinese) return chinese;
         const match = normalized.match(/^(?:v(?:erse)?\s*([1-8])|([1-8])|([cbp]))(?=[\p{Script=Han}\u3100-\u312f])(.*)$/iu);
         if (!match) return null;
         if (match[1] || match[2]) return makeSection(match[1] || match[2], match[4]);
