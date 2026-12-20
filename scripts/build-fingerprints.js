@@ -17,7 +17,8 @@ function easySlidesLabel(name, number) {
     if (['intro', 'interlude', 'instrumental'].includes(key)) return null;
     const tag = { chorus: 'chorus', refrain: 'chorus', hook: 'chorus', prechorus: 'prechorus', bridge: 'bridge',
         rap: 'bridge', tag: 'tag', vamp: 'tag', ending: 'ending', outro: 'ending', coda: 'ending' }[key];
-    return `[${tag}${n > 1 ? n : ''}]`;
+    // EasySlides writes a second chorus as [chorus 2], with a space.
+    return `[${tag}${n > 1 ? ` ${n}` : ''}]`;
 }
 
 // "有你在的地方 Home Is Where You Are" → "有你在的地方"; an English-only title stays whole.
@@ -65,7 +66,7 @@ for (const file of process.argv.slice(2)) {
             const used = new Set();
             for (const item of sections) {
                 // A Rap and a Bridge both become a bridge: number the second.
-                for (let n = 2; used.has(item.label); n++) item.label = item.label.replace(/\d*\]$/, `${n}]`);
+                for (let n = 2; used.has(item.label); n++) item.label = item.label.replace(/(\s\d+)?\]$/, ` ${n}]`);
                 used.add(item.label);
             }
             const key = normalize(song.title);

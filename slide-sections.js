@@ -647,7 +647,7 @@
         const sections = [...chosen.values()].map(({ run, repeats }) => {
             let label = song.s[run.sectionIndex][0];
             // Two published sections with one tag (a Rap and a Bridge): number the second.
-            for (let number = 2; used.has(label); number++) label = label.replace(/\d*\]$/, `${number}]`);
+            for (let number = 2; used.has(label); number++) label = label.replace(/(\s\d+)?\]$/, ` ${number}]`);
             used.add(label);
             const item = section(label, run.pages);
             item.slideIndices = repeats.flatMap(copy => copy.pages.flatMap(page => page.slideIndices));

@@ -139,8 +139,11 @@
         }
         const title = esTitle.value.trim();
         if (!title) {
-            setStatus('請先輸入歌名。', true);
+            const guess = typeof guessSongTitle === 'function' ? guessSongTitle() : '';
+            if (guess) esTitle.value = guess;
+            setStatus(guess ? '已帶入歌名，確認或修改後再按一次「存入 EasySlides」。' : '請先輸入歌名。', !guess);
             esTitle.focus();
+            esTitle.select();
             return;
         }
         if (!await ensureConnected()) return;

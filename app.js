@@ -26,6 +26,7 @@ let composingEditor = false;
 let editorDirty = false;
 let copyTimer = 0;
 let copying = false;
+let currentSongTitle = '';
 
 function songOrdinal(index) {
     return ['第一首', '第二首', '第三首', '第四首', '第五首', '第六首'][index] || `第 ${index + 1} 首`;
@@ -399,6 +400,7 @@ function importDetectedSong(index) {
     const song = detectedSongs[index];
     if (!song?.draft.trim()) return;
     importLyrics(song.draft, `已匯入${songOrdinal(index)}。`);
+    currentSongTitle = song.title || '';
     window.EasySlidesPanel?.setTitle(song.title);
 }
 
@@ -468,6 +470,7 @@ function renderEditor() {
         preserveLineBreaks: editorState.wrap === 'preserve'
     });
     copyBtn.disabled = copying || !outputLyrics.value.trim();
+    document.getElementById('saveEasySlidesBtn').disabled = !outputLyrics.value.trim();
 }
 
 function clearCopyFeedback() {
@@ -635,6 +638,7 @@ async function pasteFromClipboard() {
         updateEditor({ text, replaceYou: false, replaceHe: false });
         // A separate step, so 復原 returns to the lyrics as pasted.
         if (known) updateEditor({ text: known.text });
+        currentSongTitle = known ? known.title : '';
         showKnownSong(known);
         inputLyrics.scrollTop = 0;
         outputLyrics.scrollTop = 0;
@@ -670,5 +674,80 @@ inputLyrics.addEventListener('paste', event => {
     event.preventDefault();
     updateEditor({ text: text });
     updateEditor({ text: known.text });
+    currentSongTitle = known.title;
     showKnownSong(known);
 });
+
+// Title for the EasySlides file: the imported or matched song, else the first lyric line.
+
+function guessSongTitle() {
+    const typed = document.getElementById('esTitle')?.value.trim();
+    if (typed) return typed;
+    if (currentSongTitle) return currentSongTitle;
+    const first = editorState.text.split('\n').map(line => line.trim())
+        .find(line => line && LyricFormatter.classifyLyricLine(line) !== 'section');
+    return (first || '新歌').replace(/[\s，,。.!！?？]+.*$/u, '').slice(0, 20);
+}
+
+// Tag the lyrics with EasySlides sections: a known song takes its published sections,
+// any other song is inferred from repeats, stanzas and the title. Undo returns the original.
+function autoSection() {
+    const status = document.getElementById('pasteStatus');
+    status.classList.remove('is-error');
+    const bare = editorState.text.split(/\r\n?|\n/).flatMap(line => {
+        const section = LyricFormatter.parseSectionLine(line, { allowCompactShortcuts: true });
+        if (!section) return [line];
+        return section.content ? [section.content] : [];
+    }).join('\n').trim();
+    if (!bare) return;
+    const known = window.SongLibrary && window.SongFingerprints ? SongLibrary.labelText(bare, SongFingerprints) : null;
+    let text;
+    let message;
+    if (known) {
+        currentSongTitle = known.title;
+        window.EasySlidesPanel?.setTitle(known.title);
+        text = known.text;
+        message = `已比對到《${known.title}》，套用收錄的段落；不對請按復原`;
+    } else {
+        const blocks = bare.split(/\n\s*\n/).map(block => block.split('\n').map(line => line.trim()).filter(Boolean)).filter(block => block.length);
+        const pages = blocks.length > 1 ? blocks : blocks[0].map(line => [line]);
+        const result = SlideSections.consolidateSlides(pages.map((lines, index) => ({ index: index + 1, lines })),
+            { title: currentSongTitle, pagesPerSection: 'infer' });
+        text = result.sections.map(section => [section.label, ...section.lines].join('\n')).join('\n\n');
+        message = '已推測段落，請核對；不對請按復原';
+    }
+    if (text === editorState.text) {
+        status.textContent = '段落沒有變動';
+        return;
+    }
+    updateEditor({ text });
+    status.textContent = message;
+}
+
+function xmlEscape(text) {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// EasySlides imports its own XML export format: one <Item> per song, lyrics in <Contents>
+// with [1] / [chorus] tags and a blank line between slides.
+function saveEasySlidesFile() {
+    const contents = outputLyrics.value.trim();
+    if (!contents) return;
+    const title = prompt('歌名', guessSongTitle());
+    if (title === null || !title.trim()) return;
+    const xml = '\ufeff<?xml version="1.0" encoding="utf-8"?>\n<EasiSlides>\n  <Item>\n'
+        + `    <Title1>${xmlEscape(title.trim())}</Title1>\n    <Title2 />\n    <Folder />\n    <SongNumber>0</SongNumber>\n`
+        + `    <Contents>${xmlEscape(contents)}</Contents>\n`
+        + '    <Notations />\n    <Sequence />\n    <Writer />\n    <Copyright />\n    <Category />\n    <Timing />\n'
+        + '    <MusicKey />\n    <Capo>-1</Capo>\n    <LicenceAdmin1 />\n    <LicenceAdmin2 />\n    <BookReference />\n'
+        + '    <UserReference />\n    <FormatData />\n    <Settings />\n  </Item>\n</EasiSlides>\n';
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([xml], { type: 'application/xml' }));
+    link.download = `${title.trim().replace(/[\\/:*?"<>|]/g, '')}.xml`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    copyStatus.classList.remove('is-error');
+    copyStatus.textContent = '已存檔，到 EasySlides 匯入';
+}
