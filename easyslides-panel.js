@@ -12,6 +12,8 @@
     const esResults = document.getElementById('esResults');
     const esDialogStatus = document.getElementById('esDialogStatus');
     const DB_KEY = 'easyslides-database';
+    const esChoice = document.getElementById('esChoice');
+    const choiceEl = id => document.getElementById(id);
 
     // ---------- Section tags: added in front of the line the caret is on (left panel) ----------
 
@@ -149,6 +151,76 @@
     esConnect.addEventListener('click', connect);
     esDatabase.addEventListener('change', () => { if (esDatabase.value) localStorage.setItem(DB_KEY, esDatabase.value); });
 
+    // ---------- Same or look-alike title: replace, keep as a new version, or cancel ----------
+
+    // Lyrics this much alike are the same version re-formatted; less alike, another version.
+    const SAME_VERSION = 0.8;
+
+    // Shows the song already in EasySlides beside the one being saved and resolves with the
+    // save to make next ({ title, author, overwrite?, allowSimilar? }) or null to cancel.
+    function askChoice(result, request, dbName) {
+        const similar = result.status === 'similar';
+        const songs = (similar ? result.songs : [{ ...result.song, versionTitle: result.versionTitle }])
+            .map(song => ({ ...song, score: EasySlidesDB.lyricSimilarity(song.contents || '', request.contents) }))
+            .sort((a, b) => b.score - a.score); // the closest lyrics first
+        const pickSelect = choiceEl('esChoiceSong');
+        const versionInput = choiceEl('esVersionTitle');
+        const buttons = { replace: choiceEl('esChoiceReplace'), version: choiceEl('esChoiceVersion'), asis: choiceEl('esChoiceAsIs') };
+        const name = song => `《${song.title}》${song.author ? `（${song.author}）` : ''}`;
+
+        choiceEl('esChoiceTitle').textContent = similar
+            ? `「${dbName}」裡有很像的歌名`
+            : `「${dbName}」裡已經有${name(songs[0])}`;
+        choiceEl('esNewText').textContent = request.contents;
+        choiceEl('esChoicePick').hidden = songs.length < 2;
+        pickSelect.replaceChildren(...songs.map((song, i) => new Option(`${song.title}${song.author ? `（${song.author}）` : ''}　${song.lastmodified || ''}`, String(i))));
+        buttons.asis.hidden = !similar;
+        buttons.asis.textContent = `照原名${name(request)}新增`;
+
+        function show(index) {
+            const song = songs[index];
+            const score = song.score;
+            const percent = Math.round(score * 100);
+            choiceEl('esOldCaption').textContent = `EasySlides 裡的${name(song)}${song.lastmodified ? `　${song.lastmodified}` : ''}`;
+            choiceEl('esOldText').textContent = song.contents || '';
+            buttons.replace.textContent = similar ? `存回${name(song)}` : `取代${name(song)}`;
+            versionInput.value = song.versionTitle;
+            const sameVersion = score >= SAME_VERSION;
+            choiceEl('esChoiceAdvice').textContent = sameVersion
+                ? `歌詞有 ${percent}% 相同，看起來是同一個版本重新排版：建議${similar ? '存回' : '取代'}原本的歌。`
+                : `歌詞只有 ${percent}% 相同，看起來是不同的版本：建議另存成新版本，原本的歌保留不動。`;
+            buttons.replace.classList.toggle('is-recommended', sameVersion);
+            buttons.version.classList.toggle('is-recommended', !sameVersion);
+            return sameVersion ? buttons.replace : buttons.version;
+        }
+
+        let index = 0;
+        const recommended = show(index);
+        pickSelect.onchange = () => { index = Number(pickSelect.value); show(index); };
+        versionInput.onkeydown = event => {
+            if (event.key === 'Enter') { event.preventDefault(); esChoice.close('version'); }
+        };
+
+        return new Promise(resolve => {
+            esChoice.addEventListener('close', () => {
+                const song = songs[index];
+                switch (esChoice.returnValue) {
+                    case 'replace': resolve({ title: song.title, author: song.author || '', overwrite: true }); break;
+                    case 'version': {
+                        const title = versionInput.value.trim();
+                        resolve(title ? { title, author: '', allowSimilar: true } : null);
+                        break;
+                    }
+                    case 'asis': resolve({ title: request.title, author: request.author, allowSimilar: true }); break;
+                    default: resolve(null);
+                }
+            }, { once: true });
+            esChoice.returnValue = 'cancel';
+            esChoice.showModal();
+            recommended.focus();
+        });
+    }
+
     // ---------- Save the result into EasySlides ----------
 
     // The song last opened from EasySlides: { file, title, author }. Its author goes with
@@ -187,27 +259,35 @@
         const dbName = esDatabase.selectedOptions[0]?.text || '';
         const file = esDatabase.value;
         const author = EasySlidesDB.authorForSave(openedSong, file, title);
-        const byline = author ? `（${author}）` : '';
         try {
             setStatus('存入中…');
             await getLibrary();
-            let result = await library.save(file, { title, author, contents });
-            if (result.status === 'hidden') {
-                setStatus(`沒有存入：「${dbName}」裡已有同名的《${result.song.title}》${byline}，但它不在任何資料夾，EasySlides 清單看不到。請改用別的歌名，或先在 EasySlides 處理那首歌。`, true);
-                return;
-            }
-            if (result.status === 'exists') {
-                if (!confirm(`「${dbName}」裡已經有《${result.song.title}》${byline}。\n\n要用目前的排版結果取代原本的歌詞嗎？\n（今天第一次寫入前會自動備份資料庫）`)) {
+            let request = { title, author, contents };
+            let result;
+            // Each answer in the dialog is one more try; a few at most (each re-reads the database).
+            for (let attempt = 0; ; attempt++) {
+                result = await library.save(file, request);
+                if (result.status === 'hidden') {
+                    const byline = result.song.author ? `（${result.song.author}）` : '';
+                    setStatus(`沒有存入：「${dbName}」裡已有同名的《${result.song.title}》${byline}，但它不在任何資料夾，EasySlides 清單看不到。請改用別的歌名，或先在 EasySlides 處理那首歌。`, true);
+                    return;
+                }
+                if (result.status !== 'exists' && result.status !== 'similar') break;
+                if (attempt >= 4) {
+                    setStatus('沒有存入，請再按一次「存入 EasySlides」。', true);
+                    return;
+                }
+                setStatus('');
+                const choice = await askChoice(result, request, dbName);
+                if (!choice) {
                     setStatus('沒有變更。');
                     return;
                 }
-                result = await library.save(file, { title, author, contents, overwrite: true });
+                request = { ...choice, contents };
+                setStatus('存入中…');
             }
-            if (result.status === 'hidden' || result.status === 'exists') {
-                setStatus('資料庫剛被變更，沒有存入，請再按一次。', true);
-                return;
-            }
-            openedSong = { file, title: result.title, author };
+            esTitle.value = result.title;
+            openedSong = { file, title: result.title, author: request.author };
             localStorage.setItem(DB_KEY, file);
             editorDirty = false;
             setStatus(`${result.status === 'updated' ? '已更新' : '已新增'}《${result.title}》到「${result.database}」。回到 EasySlides 重新整理歌曲清單就會看到。`);

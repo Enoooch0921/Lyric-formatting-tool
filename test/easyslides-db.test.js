@@ -160,3 +160,74 @@ test('search and open skip songs in no folder', () => {
     assert.equal(ES.findListedSong(db, '奇異恩典', 'John Newton').author, 'John Newton');
     assert.deepEqual(ES.searchSongs(db, '奇異').map(song => [song.title, song.author]), [['奇異恩典', 'John Newton']]);
 });
+// Two versions of one Christmas song, as in the 國語堂 database.
+function versionsDb() {
+    const db = songsDb();
+    db.run(`INSERT INTO items (title1, author, contents, folderno, lastmodified, cjkstrokecount) VALUES
+        ('普世歡騰', '', '[1]\n普世歡騰 救主降臨 全地接祂為王\n\n萬心為主預備地方 宇宙萬物歌唱', 1, '2023-12-24', ''),
+        ('普世歡藤', '', '[1]\n普世歡騰 救主下降 大地接祂君王\n\n惟願眾心預備地方 諸天萬物歌唱', 1, '2026-12-20', ''),
+        ('願你崇高', '', '[1]\n願你崇高', 1, '2025-01-01', ''),
+        ('隱藏版', '', '隱藏', 0, '2025-01-01', '')`);
+    return db;
+}
+
+test('version names continue the numbers already used', () => {
+    const db = versionsDb();
+    assert.equal(ES.nextVersionTitle(db, '普世歡騰'), '普世歡騰 (2)');
+    db.run(`INSERT INTO items (title1, author, contents, folderno, lastmodified) VALUES ('普世歡騰 (2)', '', 'x', 1, '2026-01-01'), ('普世歡騰（4）', '', 'x', 0, '2026-01-01')`);
+    assert.equal(ES.nextVersionTitle(db, '普世歡騰'), '普世歡騰 (5)', 'hidden records and full-width brackets count too');
+    assert.equal(ES.nextVersionTitle(db, '普世歡騰 (2)'), '普世歡騰 (5)');
+    assert.equal(ES.baseTitle('祢是我的平安 (1)'), '祢是我的平安');
+});
+
+test('look-alike titles: one character off, 你/祢, spacing and version numbers', () => {
+    const db = versionsDb();
+    const titles = name => ES.similarSongs(db, name).map(song => song.title).sort();
+    assert.deepEqual(titles('普世歡騰'), ['普世歡藤']);
+    assert.deepEqual(titles('普世歡騰 (3)'), ['普世歡藤', '普世歡騰']);
+    assert.deepEqual(titles('願祢崇高'), ['願你崇高']);
+    assert.deepEqual(titles('願 你 崇 高！'), ['願你崇高']);
+    assert.deepEqual(titles('奇異恩典'), []);
+    assert.deepEqual(titles('隱藏板'), [], 'songs in no folder are not offered');
+    assert.equal(ES.similarSongs(db, '普世歡騰')[0].versionTitle, '普世歡藤 (2)');
+});
+
+test('a new look-alike title asks first; allowSimilar saves it anyway', () => {
+    const db = versionsDb();
+    const before = db.export();
+    const result = ES.saveSong(db, { title: '願祢崇高', contents: '[1]\n願祢崇高' });
+    assert.equal(result.status, 'similar');
+    assert.deepEqual(result.songs.map(song => song.title), ['願你崇高']);
+    assert.deepEqual(db.export(), before, 'nothing written');
+    assert.equal(ES.saveSong(db, { title: '願祢崇高', contents: '[1]\n願祢崇高', allowSimilar: true }).status, 'created');
+});
+
+test('an existing title offers the next version name, and the new version is a separate song', () => {
+    const db = versionsDb();
+    const result = ES.saveSong(db, { title: '普世歡騰', contents: '[1]\n新的版本' });
+    assert.equal(result.status, 'exists');
+    assert.equal(result.versionTitle, '普世歡騰 (2)');
+    assert.equal(ES.saveSong(db, { title: result.versionTitle, contents: '[1]\n新的版本', allowSimilar: true }).status, 'created');
+    assert.equal(db.exec("SELECT contents FROM items WHERE title1 = '普世歡騰'")[0].values[0][0].includes('救主降臨'), true, 'original untouched');
+});
+
+test('lyric similarity tells a re-formatted song from another version', () => {
+    const old = '[1]\n普世歡騰 救主降臨 全地接祂為王\n\n萬心為主預備地方 宇宙萬物歌唱';
+    const reformatted = '[1]\n普世歡騰\n救主降臨\n\n全地接祂為王\n\n[chorus]\n萬心為主預備地方\n\n宇宙萬物歌唱';
+    const other = '[1]\n普世歡騰 救主下降 大地接祂君王\n\n惟願眾心預備地方 諸天萬物歌唱';
+    assert.equal(ES.lyricSimilarity(old, reformatted), 1);
+    assert.ok(ES.lyricSimilarity(old, other) < 0.8, String(ES.lyricSimilarity(old, other)));
+    assert.equal(ES.lyricSimilarity('', ''), 1);
+    assert.equal(ES.lyricSimilarity('[1]\n願你崇高 耶和華', '[1]\n願祢崇高 耶和華'), 1, '你/祢 is the same wording');
+});
+
+test('renaming a song moves it to the new title with new sort keys', () => {
+    const db = versionsDb();
+    assert.throws(() => ES.renameSong(db, { title: '普世歡藤', newTitle: '普世歡騰' }), /已經有/);
+    assert.equal(ES.renameSong(db, { title: '普世歡藤', newTitle: '普世歡騰 (2)', today: '2026-12-20' }).status, 'renamed');
+    const row = db.exec("SELECT contents, cjkwordcount, cjkstrokecount FROM items WHERE title1 = '普世歡騰 (2)'")[0].values[0];
+    assert.equal(row[0].includes('救主下降'), true);
+    assert.equal(row[1], '03', 'characters before the first space, minus one');
+    assert.deepEqual(ES.titleSortKeys('普世歡騰 (2)', ES.learnStrokes([])).cjkwordcount, '03');
+    assert.equal(db.exec("SELECT count(*) FROM items WHERE title1 = '普世歡藤'")[0].values[0][0], 0);
+});

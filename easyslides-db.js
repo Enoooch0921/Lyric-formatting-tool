@@ -168,9 +168,80 @@
         return common ? stripSongSpecific(common.formatdata) : '';
     }
 
-    // Adds or replaces one song. Returns { status: 'exists' | 'hidden' | 'created' | 'updated' };
-    // 'exists' and 'hidden' change nothing.
-    function saveSong(db, { title, author = '', contents, folderno = 1, overwrite = false, today = localDate() }) {
+    // ---------- Versions and look-alike titles ----------
+
+    // Versions of one song are told apart by a number: 普世歡騰, 普世歡騰 (2), 普世歡騰 (3)…
+    const VERSION_SUFFIX = /\s*[(（]\s*(\d+)\s*[)）]\s*$/;
+
+    function baseTitle(title) {
+        return String(title).trim().replace(VERSION_SUFFIX, '').trim();
+    }
+
+    // The next free version name, counting every record (titles are unique across folders).
+    function nextVersionTitle(db, title) {
+        const base = baseTitle(title);
+        const lower = base.toLowerCase();
+        let highest = 1;
+        for (const row of rows(db, 'SELECT title1 FROM items')) {
+            const match = row.title1.trim().match(VERSION_SUFFIX);
+            if (match && baseTitle(row.title1).toLowerCase() === lower) highest = Math.max(highest, Number(match[1]));
+        }
+        return `${base} (${highest + 1})`;
+    }
+
+    // Titles compared the way people misread them: no spaces, punctuation or version number,
+    // and 你/祢, 他/她/祂, 啊/阿 treated as the same character.
+    function titleKey(title) {
+        return baseTitle(title).toLowerCase()
+            .replace(/[\s\p{P}\p{S}]/gu, '')
+            .replace(/你/g, '祢').replace(/[他她]/g, '祂').replace(/啊/g, '阿');
+    }
+
+    function looksAlike(a, b) {
+        if (a === b) return Boolean(a);
+        const x = Array.from(a);
+        const y = Array.from(b);
+        if (x.length !== y.length || x.length < 3) return false;
+        return x.filter((ch, i) => ch !== y[i]).length === 1;
+    }
+
+    // Listed songs whose title looks like this one (not the same title, which is 'exists').
+    function similarSongs(db, title, limit = 5) {
+        const key = titleKey(title);
+        const lower = String(title).trim().toLowerCase();
+        return rows(db, `SELECT title1 AS title, author, contents, lastmodified FROM items WHERE folderno <> 0`)
+            .filter(song => song.title.trim().toLowerCase() !== lower && looksAlike(titleKey(song.title), key))
+            .sort((a, b) => b.lastmodified.localeCompare(a.lastmodified))
+            .slice(0, limit)
+            .map(song => ({ ...song, versionTitle: nextVersionTitle(db, song.title) }));
+    }
+
+    // How much of two lyrics is the same wording (0–1): section tags, spaces and punctuation
+    // left out, 你/祢 and 他/祂 taken as the same, compared as pairs of characters.
+    function lyricSimilarity(a, b) {
+        const pairs = text => {
+            const plain = normalizeContents(text).replace(/^\[[^\]]*\]$/gm, '').replace(/[\s\p{P}\p{S}]/gu, '')
+                .replace(/你/g, '祢').replace(/[他她]/g, '祂').replace(/啊/g, '阿');
+            const chars = Array.from(plain);
+            const counts = new Map();
+            for (let i = 0; i < chars.length - 1; i++) {
+                const pair = chars[i] + chars[i + 1];
+                counts.set(pair, (counts.get(pair) || 0) + 1);
+            }
+            return { counts, size: Math.max(chars.length - 1, 0) };
+        };
+        const x = pairs(a);
+        const y = pairs(b);
+        if (!x.size || !y.size) return x.size === y.size ? 1 : 0;
+        let shared = 0;
+        for (const [pair, n] of x.counts) shared += Math.min(n, y.counts.get(pair) || 0);
+        return (2 * shared) / (x.size + y.size);
+    }
+
+    // Adds or replaces one song. Returns { status: 'exists' | 'hidden' | 'similar' | 'created' | 'updated' };
+    // 'exists', 'hidden' and 'similar' change nothing. 'similar' (a new title that looks like
+    // existing songs) is skipped with allowSimilar.
+    function saveSong(db, { title, author = '', contents, folderno = 1, overwrite = false, allowSimilar = false, today = localDate() }) {
         title = String(title || '').trim();
         author = String(author || '').trim();
         contents = normalizeContents(contents || '');
@@ -180,7 +251,11 @@
         const existing = findSong(db, title, author);
         // A hidden record (no folder) would be changed without the user ever seeing it.
         if (existing && existing.folderno === 0) return { status: 'hidden', song: existing };
-        if (existing && !overwrite) return { status: 'exists', song: existing };
+        if (existing && !overwrite) return { status: 'exists', song: existing, versionTitle: nextVersionTitle(db, existing.title) };
+        if (!existing && !allowSimilar) {
+            const songs = similarSongs(db, title);
+            if (songs.length) return { status: 'similar', songs };
+        }
         if (existing) {
             db.run(`UPDATE items SET contents = ?, contentsnormalized = '', lastmodified = ?
                 WHERE title1 = ? AND author = ?`, [contents, today, title, author]);
@@ -197,6 +272,20 @@
             VALUES ('', ?, '', '', 0, ?, 0, ?, '', '', ?, '', '', '', -1, '', '', '', '', ?, ?, '', '', '', '', '', '', ?, ?, '', NULL)`,
         [title, folderno, contents, author, keys.cjkwordcount, keys.cjkstrokecount, layout, today]);
         return { status: 'created', title };
+    }
+
+    // Renames one song, with the stroke-order keys EasySlides sorts by. The new title must be free.
+    function renameSong(db, { title, author = '', newTitle, today = localDate() }) {
+        newTitle = String(newTitle || '').trim();
+        if (!newTitle) throw new Error('請輸入新的歌名');
+        if (!findSong(db, title, author)) throw new Error(`找不到《${title}》`);
+        if (findSong(db, newTitle, author)) throw new Error(`已經有《${newTitle}》了`);
+        const strokes = estimateStrokes(Array.from(newTitle),
+            learnStrokes(rows(db, 'SELECT title1, cjkstrokecount FROM items')));
+        const keys = titleSortKeys(newTitle, strokes);
+        db.run(`UPDATE items SET title1 = ?, cjkwordcount = ?, cjkstrokecount = ?, lastmodified = ?
+            WHERE title1 = ? AND author = ?`, [newTitle, keys.cjkwordcount, keys.cjkstrokecount, today, title, author]);
+        return { status: 'renamed', title: newTitle };
     }
 
     // ---------- The EasySlides data folder on disk (browser only) ----------
@@ -328,7 +417,7 @@
                         throw new Error('EasySlides 正在寫入這個資料庫，請稍等幾秒再試。');
                     }
                     const result = saveSong(db, song);
-                    if (result.status === 'exists' || result.status === 'hidden') return { ...result, database: known.name };
+                    if (['exists', 'hidden', 'similar'].includes(result.status)) return { ...result, database: known.name };
                     await this.backup(dbDir, known.file);
                     const bytes = db.export();
                     const writable = await (await dbDir.getFileHandle(known.file)).createWritable();
@@ -347,5 +436,6 @@
         }
     }
 
-    return { normalizeContents, titleSortKeys, learnStrokes, estimateStrokes, localDate, layoutForNewSong, stripSongSpecific, listDatabases, searchSongs, findSong, findListedSong, authorForSave, saveSong, Library };
+    return { normalizeContents, titleSortKeys, learnStrokes, estimateStrokes, localDate, layoutForNewSong, stripSongSpecific, listDatabases, searchSongs, findSong, findListedSong, authorForSave, saveSong,
+        baseTitle, nextVersionTitle, titleKey, similarSongs, lyricSimilarity, renameSong, Library };
 });

@@ -592,6 +592,19 @@
         .es-results button:hover, .es-results button:focus-visible { background: #f4f2ed; }
         .es-results small { color: var(--secondary); white-space: nowrap; }
 
+        .es-choice { width: min(640px, calc(100vw - 32px)); }
+        .es-choice-pick { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; font-size: .9rem; color: var(--secondary); }
+        .es-choice-pick select { flex: 1; min-width: 0; }
+        .es-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .es-compare figure { margin: 0; min-width: 0; }
+        .es-compare figcaption { font-size: .85rem; color: var(--secondary); margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .es-compare pre { margin: 0; height: 9.5em; overflow: auto; padding: 8px; background: #f4f2ed; border-radius: 6px; font: inherit; font-size: .88rem; line-height: 1.45; white-space: pre-wrap; }
+        .es-choice-advice { margin: 10px 0; font-size: .92rem; }
+        .es-choice-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+        .es-choice-actions .is-recommended { background: var(--primary); color: #fff; border-color: var(--primary); }
+        .es-version { display: inline-flex; gap: 4px; align-items: center; }
+        #esVersionTitle { width: 11em; padding: 5px 8px; border: 1px solid var(--border-color); border-radius: 6px; font: inherit; font-size: .9rem; }
+        .es-choice-actions [hidden] { display: none; }
         @media (max-width: 820px) {
             .workspace { grid-template-columns: 1fr; }
             .panel { height: 70vh; }
@@ -744,6 +757,29 @@
     </div>
     <div class="drop-overlay" aria-hidden="true"><span>放開滑鼠，匯入歌詞檔</span></div>
 
+    <dialog id="esChoice" class="es-dialog es-choice" aria-labelledby="esChoiceTitle">
+        <form method="dialog">
+            <div class="es-dialog-head">
+                <h2 id="esChoiceTitle"></h2>
+                <button class="btn-ghost" value="cancel" aria-label="取消">✕</button>
+            </div>
+            <label id="esChoicePick" class="es-choice-pick" hidden>比對 <select id="esChoiceSong"></select></label>
+            <div class="es-compare">
+                <figure><figcaption id="esOldCaption"></figcaption><pre id="esOldText"></pre></figure>
+                <figure><figcaption>這次要存的</figcaption><pre id="esNewText"></pre></figure>
+            </div>
+            <p id="esChoiceAdvice" class="es-choice-advice"></p>
+            <div class="es-choice-actions">
+                <button id="esChoiceReplace" class="btn-ghost" value="replace"></button>
+                <span class="es-version">
+                    <button id="esChoiceVersion" class="btn-ghost" value="version">另存成新版本</button>
+                    <input id="esVersionTitle" type="text" aria-label="新版本的歌名" autocomplete="off">
+                </span>
+                <button id="esChoiceAsIs" class="btn-ghost" value="asis"></button>
+                <button class="btn-ghost" value="cancel">取消</button>
+            </div>
+        </form>
+    </dialog>
     <dialog id="esDialog" class="es-dialog" aria-labelledby="esDialogTitle">
         <form method="dialog" class="es-dialog-head">
             <h2 id="esDialogTitle">從 EasySlides 開啟</h2>
@@ -755,18 +791,18 @@
     </dialog>
 
     <script src="vendor/fflate-0.8.2.min.js"></script>
-    <script src="lyric-formatter.js?v=20261220-5"></script>
-    <script src="pptx-importer.js?v=20261220-5"></script>
+    <script src="lyric-formatter.js?v=20261220-6"></script>
+    <script src="pptx-importer.js?v=20261220-6"></script>
     <script src="vendor/cfb-1.2.2.min.js"></script>
     <script src="ppt-importer.js"></script>
-    <script src="doc-importer.js?v=20261220-5"></script>
-    <script src="docx-importer.js?v=20261220-5"></script>
-    <script src="text-importer.js?v=20261220-5"></script>
-    <script src="song-library.js?v=20261220-5"></script>
-    <script src="song-fingerprints.js?v=20261220-5"></script>
-    <script src="slide-sections.js?v=20261220-5"></script>
-    <script src="app.js?v=20261220-5"></script>
-    <script src="easyslides-db.js?v=20261220-5"></script>
-    <script src="easyslides-panel.js?v=20261220-5"></script>
+    <script src="doc-importer.js?v=20261220-6"></script>
+    <script src="docx-importer.js?v=20261220-6"></script>
+    <script src="text-importer.js?v=20261220-6"></script>
+    <script src="song-library.js?v=20261220-6"></script>
+    <script src="song-fingerprints.js?v=20261220-6"></script>
+    <script src="slide-sections.js?v=20261220-6"></script>
+    <script src="app.js?v=20261220-6"></script>
+    <script src="easyslides-db.js?v=20261220-6"></script>
+    <script src="easyslides-panel.js?v=20261220-6"></script>
 </body>
 </html>
