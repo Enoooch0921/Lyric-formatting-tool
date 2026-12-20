@@ -80,12 +80,25 @@
         if (databases.some(db => db.file === saved)) esDatabase.value = saved;
     }
 
+    // True once the user has picked (or saved to) the database now selected.
+    function destinationChosen() {
+        return Boolean(esDatabase.value) && localStorage.getItem(DB_KEY) === esDatabase.value;
+    }
+
     function render() {
         const ready = linkState === 'ready';
         esOpen.hidden = !ready;
-        // 存入 links the folder by itself the first time; this button is only for renewing access.
-        esConnect.hidden = linkState !== 'needs-permission';
-        esConnect.textContent = '重新連接';
+        // Until the folder is linked, the way in is always visible: 連接 the first time,
+        // 重新連接 when the browser's permission has lapsed.
+        esConnect.hidden = ready;
+        // Never linked: the button stands where the database list will be. Lapsed: the list
+        // (cached from last time) stays visible so the user sees where songs go.
+        esDatabase.hidden = linkState === 'none';
+        esConnect.textContent = linkState === 'needs-permission' ? '重新連接' : '連接 EasySlides';
+        esConnect.title = linkState === 'needs-permission'
+            ? '瀏覽器需要再次允許存取 EasyslidesData 資料夾'
+            : '選擇「文件」裡的 EasyslidesData 資料夾，載入國語堂、台語堂等資料庫';
+        esDatabase.title = ready ? '要存進哪一個 EasySlides 資料庫' : '請先按「連接 EasySlides」';
     }
 
     async function loadDatabases() {
@@ -159,7 +172,15 @@
             esTitle.select();
             return;
         }
-        if (!await ensureConnected()) return;
+        if (linkState !== 'ready') {
+            if (!await connect()) return;
+            // Linked just now from this button: write only once the user has seen where it goes.
+            if (!destinationChosen()) {
+                setStatus(`已連接 EasySlides。請確認「存到」是要存入的資料庫（目前：${esDatabase.selectedOptions[0]?.text || ''}），再按一次「存入 EasySlides」。`);
+                esDatabase.focus();
+                return;
+            }
+        }
 
         saving = true;
         esSave.disabled = true;
@@ -187,6 +208,7 @@
                 return;
             }
             openedSong = { file, title: result.title, author };
+            localStorage.setItem(DB_KEY, file);
             editorDirty = false;
             setStatus(`${result.status === 'updated' ? '已更新' : '已新增'}《${result.title}》到「${result.database}」。回到 EasySlides 重新整理歌曲清單就會看到。`);
         } catch (error) {

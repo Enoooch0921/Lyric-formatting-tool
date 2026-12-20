@@ -29,7 +29,11 @@ EasySlides 工具都在主畫面上，不用再切換到 EasySlides 編輯：
 - **存入 EasySlides**（排版結果下方）：輸入歌名，在「存到」選資料庫（國語堂、台語堂等，清單直接讀自 EasySlides，會記住上次的選擇），按「存入 EasySlides」，排版結果就寫進這台電腦的 EasySlides 資料庫。歌名已存在時會先詢問是否取代。回到 EasySlides 重新整理歌曲清單即可看到。
 - **從 EasySlides 開啟**：搜尋歌名或歌詞，把資料庫裡的歌載入編輯區重新排版，再存回去。
 
-第一次按「存入 EasySlides」時，選擇「文件」裡的 `EasyslidesData` 資料夾並允許編輯；之後瀏覽器會記住，偶爾需要按「重新連接 EasySlides」再允許一次。需要 Chrome 或 Edge（使用瀏覽器的 File System Access API），Safari 和 Firefox 不支援。
+**第一次使用：** 按排版結果下方「存到」旁邊的「連接 EasySlides」，選擇「文件」裡的 `EasyslidesData` 資料夾並允許編輯。不用先貼歌詞，連接後「存到」就會列出這台電腦的資料庫（國語堂、台語堂），「開啟…」也會出現。之後瀏覽器會記住這個資料夾；如果權限過期，「存到」旁邊會出現「重新連接」，按一下再允許即可。
+
+如果還沒連接就先按「存入 EasySlides」，網站會先連接，但這一次不會寫入：請確認「存到」選的是要存的資料庫，再按一次「存入」，避免誤存到清單裡的第一個資料庫。選過或存過的資料庫會被記住，之後重新連接後直接寫入。
+
+需要 Chrome 或 Edge（使用瀏覽器的 File System Access API），Safari 和 Firefox 不支援。
 
 - 只在瀏覽器本機讀寫，不上傳任何資料；只會開啟 EasySlides 自己在 `DatabasesAdmin.db` 列出的資料庫。
 - 每個資料庫每天第一次寫入前，會備份到 `EasyslidesData\Admin\LyricToolBackups\`。
