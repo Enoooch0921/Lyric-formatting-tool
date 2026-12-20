@@ -1,0 +1,305 @@
+// Read and write songs in EasySlides' own SQLite databases, straight from the page.
+// The user picks the EasySlides data folder once (File System Access API, Chrome/Edge);
+// databases are opened with sql.js in the browser and nothing is uploaded.
+(function (root, factory) {
+    const api = factory();
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    root.EasySlidesDB = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const SECTION_TAG = /^\[(?:[1-8]|chorus|prechorus|bridge|ending|tag|intro)\]$/i;
+    const isCjk = ch => /[㐀-鿿豈-﫿\u{20000}-\u{2fa1f}]/u.test(ch);
+
+    // ---------- Song text as EasySlides stores it ----------
+
+    // "\n" line ends, no blank line at the start, right before or right after a section tag.
+    function normalizeContents(text) {
+        const lines = String(text).replace(/\r\n?/g, '\n').split('\n').map(line => line.replace(/\s+$/, ''));
+        const out = [];
+        for (const line of lines) {
+            if (SECTION_TAG.test(line.trim())) {
+                while (out.length && out[out.length - 1] === '') out.pop();
+                out.push(line.trim().toLowerCase());
+            } else if (line !== '' || (out.length && !SECTION_TAG.test(out[out.length - 1]))) {
+                out.push(line);
+            }
+        }
+        while (out.length && out[out.length - 1] === '') out.pop();
+        return out.join('\n');
+    }
+
+    // ---------- Stroke-order sort keys EasySlides keeps for each title ----------
+    // Checked against a real database: a title that starts with CJK has its first 8
+    // characters encoded as 2-digit strokes + 5-digit code point (non-CJK: 00 strokes),
+    // then the rest lowercased. The count is the title's length, or one less than the
+    // characters before its first space. Other titles are "000" + the lowercased title.
+    // A leading 6-digit hex prefix, which some songs carry, is skipped.
+    function titleSortKeys(title, strokes = new Map()) {
+        const chars = Array.from(String(title).trim().replace(/^[0-9a-f]{6}(?=[^\x00-\x7f])/, ''));
+        if (!chars.length || !isCjk(chars[0])) {
+            return { cjkwordcount: '00', cjkstrokecount: '000' + chars.join('').toLowerCase() };
+        }
+        const encoded = chars.slice(0, 8).map(ch => {
+            const stroke = isCjk(ch) ? Math.min(99, strokes.get(ch) || 0) : 0;
+            return String(stroke).padStart(2, '0') + String(ch.toLowerCase().codePointAt(0) % 100000).padStart(5, '0');
+        }).join('');
+        const space = chars.indexOf(' ');
+        const count = space < 0 ? chars.length : Math.max(0, space - 1);
+        return {
+            cjkwordcount: String(Math.min(99, count)).padStart(2, '0'),
+            cjkstrokecount: encoded + chars.slice(8).join('').toLowerCase()
+        };
+    }
+
+    // The browser cannot read EasySlides' stroke table, so stroke counts are learnt
+    // from the sort keys already stored for existing titles.
+    function learnStrokes(rows, strokes = new Map()) {
+        for (const { title1, cjkstrokecount } of rows) {
+            const chars = Array.from(String(title1 || '').trim().replace(/^[0-9a-f]{6}(?=[^\x00-\x7f])/, '')).slice(0, 8);
+            const key = String(cjkstrokecount || '');
+            if (!chars.length || !isCjk(chars[0]) || !/^\d+/.test(key)) continue;
+            chars.forEach((ch, index) => {
+                const group = key.slice(index * 7, index * 7 + 7);
+                if (!/^\d{7}$/.test(group) || !isCjk(ch)) return;
+                if (Number(group.slice(2)) !== ch.codePointAt(0) % 100000) return;
+                const stroke = Number(group.slice(0, 2));
+                if (stroke > 0) strokes.set(ch, stroke);
+            });
+        }
+        return strokes;
+    }
+
+    // For a character no stored title uses: the stroke-order collation places it
+    // between known characters; when its neighbours share a stroke count, that is its count.
+    function estimateStrokes(chars, strokes) {
+        let collator;
+        try { collator = new Intl.Collator('zh-Hant-TW-u-co-stroke'); } catch { return strokes; }
+        if (!collator.resolvedOptions().collation?.includes('stroke')) return strokes;
+        const known = [...strokes.keys()].sort(collator.compare);
+        for (const ch of chars) {
+            if (!isCjk(ch) || strokes.has(ch) || !known.length) continue;
+            let low = 0;
+            let high = known.length;
+            while (low < high) {
+                const mid = (low + high) >> 1;
+                if (collator.compare(known[mid], ch) < 0) low = mid + 1; else high = mid;
+            }
+            const before = strokes.get(known[low - 1]);
+            const after = strokes.get(known[low]);
+            if (before !== undefined && before === after) strokes.set(ch, before);
+        }
+        return strokes;
+    }
+
+    function localDate(date = new Date()) {
+        const pad = n => String(n).padStart(2, '0');
+        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    }
+
+    // ---------- Working on an open sql.js database ----------
+
+    function rows(db, sql, params = []) {
+        const statement = db.prepare(sql);
+        try {
+            statement.bind(params);
+            const out = [];
+            while (statement.step()) out.push(statement.getAsObject());
+            return out;
+        } finally {
+            statement.free();
+        }
+    }
+
+    function listDatabases(adminDb) {
+        return rows(adminDb, 'SELECT name, filename, use FROM settings ORDER BY displayorder')
+            .map(row => ({ name: row.name, file: row.filename, inUse: row.use === 1 }));
+    }
+
+    function searchSongs(db, query = '', limit = 40) {
+        const like = `%${String(query).trim().replace(/[\\%_]/g, ch => '\\' + ch)}%`;
+        return rows(db, `SELECT title1 AS title, author, lastmodified FROM items
+            WHERE title1 LIKE ? ESCAPE '\\' OR contents LIKE ? ESCAPE '\\'
+            ORDER BY (title1 LIKE ? ESCAPE '\\') DESC, lastmodified DESC, title1 LIMIT ?`, [like, like, like, limit]);
+    }
+
+    function findSong(db, title, author = '') {
+        return rows(db, `SELECT title1 AS title, author, folderno, contents, lastmodified FROM items
+            WHERE title1 = ? AND author = ?`, [String(title).trim(), String(author).trim()])[0] || null;
+    }
+
+    // Adds or replaces one song. Returns { status: 'exists' | 'created' | 'updated' }.
+    function saveSong(db, { title, author = '', contents, folderno = 1, overwrite = false, today = localDate() }) {
+        title = String(title || '').trim();
+        author = String(author || '').trim();
+        contents = normalizeContents(contents || '');
+        if (!title) throw new Error('請輸入歌名');
+        if (!contents) throw new Error('沒有可匯入的歌詞');
+
+        const existing = findSong(db, title, author);
+        if (existing && !overwrite) return { status: 'exists', song: existing };
+        if (existing) {
+            db.run(`UPDATE items SET contents = ?, contentsnormalized = '', lastmodified = ?
+                WHERE title1 = ? AND author = ?`, [contents, today, title, author]);
+            return { status: 'updated', title: existing.title };
+        }
+        const strokes = estimateStrokes(Array.from(title),
+            learnStrokes(rows(db, 'SELECT title1, cjkstrokecount FROM items')));
+        const keys = titleSortKeys(title, strokes);
+        db.run(`INSERT INTO items (itemid, title1, title2, titlesnormalized, songnumber, folderno, oldfolderno,
+            contents, contentsnormalized, sequence, author, authornormalized, copyright, copyrightnormalized,
+            capo, timing, songkey, notations, category, cjkwordcount, cjkstrokecount, licenceadmin1, licenceadmin2,
+            bookreference, userreference, cclisongnumber, rotatepattern, formatdata, lastmodified, foldername, t1)
+            VALUES ('', ?, '', '', 0, ?, 0, ?, '', '', ?, '', '', '', -1, '', '', '', '', ?, ?, '', '', '', '', '', '', '', ?, '', NULL)`,
+        [title, folderno, contents, author, keys.cjkwordcount, keys.cjkstrokecount, today]);
+        return { status: 'created', title };
+    }
+
+    // ---------- The EasySlides data folder on disk (browser only) ----------
+
+    const IDB_NAME = 'easyslides-link';
+
+    function idb(mode, action) {
+        return new Promise((resolve, reject) => {
+            const open = indexedDB.open(IDB_NAME, 1);
+            open.onupgradeneeded = () => open.result.createObjectStore('handles');
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => {
+                const tx = open.result.transaction('handles', mode);
+                const request = action(tx.objectStore('handles'));
+                tx.oncomplete = () => { open.result.close(); resolve(request?.result); };
+                tx.onerror = () => { open.result.close(); reject(tx.error); };
+            };
+        });
+    }
+
+    async function childDir(dir, ...names) {
+        for (const name of names) dir = await dir.getDirectoryHandle(name);
+        return dir;
+    }
+
+    async function exists(dir, name) {
+        try { await dir.getFileHandle(name); return true; } catch { return false; }
+    }
+
+    // Accepts the EasyslidesData folder itself, its Admin folder, or the folder holding it.
+    async function resolveDataFolder(picked) {
+        for (const path of [[], ['EasyslidesData']]) {
+            try {
+                const base = await childDir(picked, ...path);
+                await childDir(base, 'Admin', 'Settings');
+                return base;
+            } catch { /* try next */ }
+        }
+        if (picked.name === 'Admin') {
+            try { await childDir(picked, 'Settings'); return { adminOnly: picked }; } catch { /* no */ }
+        }
+        return null;
+    }
+
+    class Library {
+        constructor(SQL) {
+            this.SQL = SQL;
+            this.admin = null; // the Admin folder handle
+        }
+
+        static supported() {
+            return typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+        }
+
+        async restore() {
+            const handle = await idb('readonly', store => store.get('admin')).catch(() => null);
+            if (!handle) return 'none';
+            this.admin = handle;
+            return (await handle.queryPermission({ mode: 'readwrite' })) === 'granted' ? 'ready' : 'needs-permission';
+        }
+
+        async reconnect() {
+            if (!this.admin) return false;
+            return (await this.admin.requestPermission({ mode: 'readwrite' })) === 'granted';
+        }
+
+        async pick() {
+            const picked = await window.showDirectoryPicker({ id: 'easyslides-data', mode: 'readwrite', startIn: 'documents' });
+            const found = await resolveDataFolder(picked);
+            if (!found) throw new Error('這個資料夾裡找不到 EasySlides 資料。請選「文件」裡的 EasyslidesData 資料夾。');
+            this.admin = found.adminOnly || await childDir(found, 'Admin');
+            await idb('readwrite', store => store.put(this.admin, 'admin'));
+            return true;
+        }
+
+        async forget() {
+            this.admin = null;
+            await idb('readwrite', store => store.delete('admin')).catch(() => {});
+        }
+
+        async readDb(dir, name) {
+            const file = await (await dir.getFileHandle(name)).getFile();
+            return new this.SQL.Database(new Uint8Array(await file.arrayBuffer()));
+        }
+
+        async databases() {
+            const settings = await childDir(this.admin, 'Settings');
+            const adminDb = await this.readDb(settings, 'DatabasesAdmin.db');
+            try {
+                const dbDir = await childDir(this.admin, 'Databases');
+                const list = [];
+                for (const db of listDatabases(adminDb)) if (await exists(dbDir, db.file)) list.push(db);
+                return list;
+            } finally {
+                adminDb.close();
+            }
+        }
+
+        // Only files EasySlides itself lists are opened, by name inside its Databases folder.
+        async withDatabase(file, work) {
+            const known = (await this.databases()).find(db => db.file === file);
+            if (!known) throw new Error('找不到這個 EasySlides 資料庫');
+            const dbDir = await childDir(this.admin, 'Databases');
+            return work(await this.readDb(dbDir, known.file), dbDir, known);
+        }
+
+        search(file, query) {
+            return this.withDatabase(file, db => { try { return searchSongs(db, query); } finally { db.close(); } });
+        }
+
+        song(file, title, author) {
+            return this.withDatabase(file, db => { try { return findSong(db, title, author); } finally { db.close(); } });
+        }
+
+        async backup(dbDir, file) {
+            const dir = await this.admin.getDirectoryHandle('LyricToolBackups', { create: true });
+            const name = `${file.replace(/\.db$/i, '')}-${localDate()}.db`;
+            if (await exists(dir, name)) return;
+            const source = await (await dbDir.getFileHandle(file)).getFile();
+            const writable = await (await dir.getFileHandle(name, { create: true })).createWritable();
+            await writable.write(source);
+            await writable.close();
+        }
+
+        save(file, song) {
+            return this.withDatabase(file, async (db, dbDir, known) => {
+                try {
+                    if (await exists(dbDir, `${known.file}-journal`) || await exists(dbDir, `${known.file}-wal`)) {
+                        throw new Error('EasySlides 正在寫入這個資料庫，請稍等幾秒再試。');
+                    }
+                    const result = saveSong(db, song);
+                    if (result.status === 'exists') return result;
+                    await this.backup(dbDir, known.file);
+                    const bytes = db.export();
+                    const writable = await (await dbDir.getFileHandle(known.file)).createWritable();
+                    try {
+                        await writable.write(bytes);
+                        await writable.close();
+                    } catch (error) {
+                        await writable.abort().catch(() => {});
+                        throw new Error(`無法寫入資料庫（${error.message}）。如果 EasySlides 正在使用，請關閉後再試。`);
+                    }
+                    return { ...result, database: known.name };
+                } finally {
+                    db.close();
+                }
+            });
+        }
+    }
+
+    return { normalizeContents, titleSortKeys, learnStrokes, estimateStrokes, localDate, listDatabases, searchSongs, findSong, saveSong, Library };
+});

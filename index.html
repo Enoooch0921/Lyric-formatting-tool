@@ -553,6 +553,39 @@
         }
         body.is-dragging-file .drop-overlay { display: grid; }
 
+        /* EasySlides: section tags and the database bar */
+        .es-tags { gap: 4px; }
+        .es-label { color: var(--secondary); font-size: .88rem; margin-right: 4px; cursor: help; }
+        .tag-chip {
+            background: transparent; box-shadow: none; border: 1px solid var(--border-color); color: var(--text-main);
+            min-width: 32px; padding: 4px 9px; border-radius: 6px; font-size: .88rem; justify-content: center;
+        }
+        .tag-chip:hover { background: #f4f2ed; border-color: #c9c3b6; }
+        .es-bar { gap: 6px; }
+        .es-title {
+            flex: 1 1 140px; min-width: 0; padding: 6px 10px; border: 1px solid var(--border-color); border-radius: 6px;
+            font: inherit; color: var(--text-main);
+        }
+        .es-bar select { max-width: 9em; }
+        .es-bar .btn-ghost, .es-save { padding: 6px 12px; font-size: .9rem; }
+        .es-status { flex-basis: 100%; }
+        .es-status:empty { display: none; }
+        .es-dialog {
+            width: min(520px, calc(100vw - 32px)); padding: 16px; border: 1px solid var(--border-color);
+            border-radius: 12px; box-shadow: 0 20px 40px -10px rgba(0, 0, 0, .25);
+        }
+        .es-dialog::backdrop { background: rgba(31, 30, 28, .3); }
+        .es-dialog-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+        .es-dialog-head h2 { margin: 0; font-size: 1.05rem; }
+        #esSearch { width: 100%; padding: 8px 12px; border: 1px solid var(--border-color); border-radius: 8px; font: inherit; }
+        .es-results { list-style: none; margin: 10px 0 0; padding: 0; max-height: 50vh; overflow: auto; }
+        .es-results button {
+            width: 100%; justify-content: space-between; background: transparent; box-shadow: none;
+            color: var(--text-main); padding: 8px 10px; border-radius: 6px; text-align: left;
+        }
+        .es-results button:hover, .es-results button:focus-visible { background: #f4f2ed; }
+        .es-results small { color: var(--secondary); white-space: nowrap; }
+
         @media (max-width: 820px) {
             .workspace { grid-template-columns: 1fr; }
             .panel { height: 70vh; }
@@ -633,11 +666,46 @@
                         </div>
                     </details>
                 </div>
+                <div class="panel-options es-tags" role="toolbar" aria-label="插入段落標籤">
+                    <span class="es-label" title="在左邊游標所在的那一行前面加上段落標籤">段落</span>
+                    <button type="button" class="tag-chip" data-tag="[1]">1</button>
+                    <button type="button" class="tag-chip" data-tag="[2]">2</button>
+                    <button type="button" class="tag-chip" data-tag="[3]">3</button>
+                    <button type="button" class="tag-chip" data-tag="[4]">4</button>
+                    <button type="button" class="tag-chip" data-tag="[5]">5</button>
+                    <button type="button" class="tag-chip" data-tag="[6]">6</button>
+                    <button type="button" class="tag-chip" data-tag="[7]">7</button>
+                    <button type="button" class="tag-chip" data-tag="[8]">8</button>
+                    <span class="options-divider" aria-hidden="true"></span>
+                    <button type="button" class="tag-chip" data-tag="[prechorus]">前副歌</button>
+                    <button type="button" class="tag-chip" data-tag="[chorus]">副歌</button>
+                    <button type="button" class="tag-chip" data-tag="[bridge]">橋段</button>
+                    <button type="button" class="tag-chip" data-tag="[ending]">結尾</button>
+                    <button type="button" class="tag-chip" data-tag="[tag]">Tag</button>
+                </div>
+                <div class="panel-options es-bar">
+                    <input id="esTitle" class="es-title" type="text" placeholder="歌名" aria-label="EasySlides 歌名" autocomplete="off">
+                    <select id="esDatabase" aria-label="EasySlides 資料庫" hidden></select>
+                    <button id="esConnect" type="button" class="btn-ghost" hidden>連接 EasySlides</button>
+                    <button id="esOpen" type="button" class="btn-ghost" hidden>從 EasySlides 開啟</button>
+                    <button id="esSave" type="button" class="btn-dark es-save">存入 EasySlides</button>
+                    <span id="esStatus" class="copy-status es-status" role="status" aria-live="polite"></span>
+                </div>
                 <textarea id="outputLyrics" name="outputLyrics" readonly spellcheck="false" placeholder="排版結果會出現在這裡&#10;&#10;按「複製結果」，貼到 EasySlides"></textarea>
             </section>
         </main>
     </div>
     <div class="drop-overlay" aria-hidden="true"><span>放開滑鼠，匯入歌詞檔</span></div>
+
+    <dialog id="esDialog" class="es-dialog" aria-labelledby="esDialogTitle">
+        <form method="dialog" class="es-dialog-head">
+            <h2 id="esDialogTitle">從 EasySlides 開啟</h2>
+            <button class="btn-ghost" value="close" aria-label="關閉">✕</button>
+        </form>
+        <input id="esSearch" type="search" placeholder="搜尋歌名或歌詞" aria-label="搜尋 EasySlides 歌曲" autocomplete="off">
+        <ul id="esResults" class="es-results"></ul>
+        <p id="esDialogStatus" class="copy-status" role="status"></p>
+    </dialog>
 
     <script src="vendor/fflate-0.8.2.min.js"></script>
     <script src="lyric-formatter.js?v=20261219-12"></script>
@@ -650,6 +718,8 @@
     <script src="song-library.js?v=20261219-12"></script>
     <script src="song-fingerprints.js?v=20261219-12"></script>
     <script src="slide-sections.js?v=20261219-12"></script>
-    <script src="app.js?v=20261219-12"></script>
+    <script src="app.js?v=20261220-1"></script>
+    <script src="easyslides-db.js?v=20261220-1"></script>
+    <script src="easyslides-panel.js?v=20261220-1"></script>
 </body>
 </html>

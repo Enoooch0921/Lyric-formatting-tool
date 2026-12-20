@@ -1,0 +1,83 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const initSqlJs = require('../vendor/sql-wasm-1.17.0.js');
+const ES = require('../easyslides-db.js');
+
+// The items table exactly as EasySlides creates it.
+const ITEMS_SCHEMA = `CREATE TABLE 'items' (itemid INTEGER, title1 TEXT NOT NULL COLLATE NOCASE , title2 TEXT,
+    titlesnormalized TEXT, songnumber INTEGER, folderno INTEGER, oldfolderno INTEGER, contents TEXT,
+    contentsnormalized TEXT, sequence TEXT, author TEXT NOT NULL COLLATE NOCASE , authornormalized TEXT,
+    copyright TEXT, copyrightnormalized TEXT, capo INTEGER, timing TEXT, songkey TEXT, notations TEXT,
+    category TEXT, cjkwordcount TEXT, cjkstrokecount TEXT, licenceadmin1 TEXT, licenceadmin2 TEXT,
+    bookreference TEXT, userreference TEXT, cclisongnumber TEXT, rotatepattern TEXT, formatdata TEXT,
+    lastmodified TEXT NOT NULL , foldername TEXT, t1 TEXT, PRIMARY KEY (title1, author))`;
+
+let SQL;
+test.before(async () => {
+    SQL = await initSqlJs({ locateFile: file => path.join(__dirname, '..', 'vendor', file.replace('sql-wasm.wasm', 'sql-wasm-1.17.0.wasm')) });
+});
+
+function songsDb() {
+    const db = new SQL.Database();
+    db.run(ITEMS_SCHEMA);
+    // Sort keys as EasySlides wrote them for these titles.
+    db.run(`INSERT INTO items (title1, author, contents, folderno, cjkwordcount, cjkstrokecount, lastmodified)
+        VALUES ('新酒', '', '[1]\n新酒', 1, '02', '13260321037202', '2026-01-01'),
+               ('祂是主', '', '[1]\n祂是主', 1, '03', '083104209261590520027', '2026-01-02')`);
+    return db;
+}
+
+test('sort keys match what EasySlides stores', () => {
+    const strokes = new Map([['新', 13], ['酒', 10], ['祂', 8], ['是', 9], ['主', 5], ['恩', 10], ['典', 8], ['之', 4], ['洋', 9]]);
+    assert.deepEqual(ES.titleSortKeys('新酒', strokes), { cjkwordcount: '02', cjkstrokecount: '13260321037202' });
+    assert.deepEqual(ES.titleSortKeys('祂是主', strokes), { cjkwordcount: '03', cjkstrokecount: '083104209261590520027' });
+    assert.deepEqual(ES.titleSortKeys('Fall Afresh'), { cjkwordcount: '00', cjkstrokecount: '000fall afresh' });
+    assert.deepEqual(ES.titleSortKeys('恩典之洋 Oceans', strokes),
+        { cjkwordcount: '03', cjkstrokecount: '10246810820856042004309279150000032000011100000990000101ans' });
+});
+
+test('stroke counts are learnt from existing sort keys', () => {
+    const strokes = ES.learnStrokes([{ title1: '新酒', cjkstrokecount: '13260321037202' }, { title1: 'Holy', cjkstrokecount: '000holy' }]);
+    assert.equal(strokes.get('新'), 13);
+    assert.equal(strokes.get('酒'), 10);
+    assert.equal(strokes.size, 2);
+});
+
+test('lyrics are stored the way EasySlides keeps them', () => {
+    assert.equal(ES.normalizeContents('[1]\r\n普世歡騰\r\n\r\n大地接祂君王\r\n\r\n[Chorus]\r\n\r\n叮叮噹  \r\n\r\n'),
+        '[1]\n普世歡騰\n\n大地接祂君王\n[chorus]\n叮叮噹');
+});
+
+test('a new song is added with sort keys learnt from the database', () => {
+    const db = songsDb();
+    const result = ES.saveSong(db, { title: '主是酒', contents: '[1]\n第一句\n\n[chorus]\n副歌', today: '2026-12-20' });
+    assert.equal(result.status, 'created');
+    const row = db.exec("SELECT contents, folderno, capo, cjkwordcount, cjkstrokecount, lastmodified, author FROM items WHERE title1 = '主是酒'")[0].values[0];
+    assert.deepEqual(row, ['[1]\n第一句\n[chorus]\n副歌', 1, -1, '03', '052002709261591037202', '2026-12-20', '']);
+});
+
+test('an existing title is reported, then replaced only when asked', () => {
+    const db = songsDb();
+    const first = ES.saveSong(db, { title: '新酒', contents: '新的歌詞' });
+    assert.equal(first.status, 'exists');
+    assert.equal(first.song.contents, '[1]\n新酒');
+    const second = ES.saveSong(db, { title: '新酒', contents: '新的歌詞', overwrite: true, today: '2026-12-20' });
+    assert.equal(second.status, 'updated');
+    assert.deepEqual(db.exec("SELECT contents, lastmodified, cjkstrokecount FROM items WHERE title1 = '新酒'")[0].values[0],
+        ['新的歌詞', '2026-12-20', '13260321037202']);
+    assert.equal(db.exec('SELECT count(*) FROM items')[0].values[0][0], 2);
+});
+
+test('search finds titles first, then lyrics', () => {
+    const db = songsDb();
+    ES.saveSong(db, { title: '另一首', contents: '這裡有新酒' });
+    assert.deepEqual(ES.searchSongs(db, '新酒').map(song => song.title), ['新酒', '另一首']);
+    assert.deepEqual(ES.searchSongs(db, '100%').map(song => song.title), []);
+});
+
+test('empty title or lyrics are refused', () => {
+    const db = songsDb();
+    assert.throws(() => ES.saveSong(db, { title: ' ', contents: 'x' }), /歌名/);
+    assert.throws(() => ES.saveSong(db, { title: '歌', contents: '\n\n' }), /歌詞/);
+});

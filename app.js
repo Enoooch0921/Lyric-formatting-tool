@@ -397,7 +397,9 @@ async function handleLyricFile(file) {
 
 function importDetectedSong(index) {
     const song = detectedSongs[index];
-    if (song?.draft.trim()) importLyrics(song.draft, `已匯入${songOrdinal(index)}。`);
+    if (!song?.draft.trim()) return;
+    importLyrics(song.draft, `已匯入${songOrdinal(index)}。`);
+    window.EasySlidesPanel?.setTitle(song.title);
 }
 
 function importLyrics(text, message) {
@@ -656,6 +658,7 @@ function showKnownSong(known) {
     status.textContent = known
         ? `已比對到《${known.title}》並加上段落${known.removedRepeats ? '、移除重複段落' : ''}；不對請按復原`
         : '';
+    if (known) window.EasySlidesPanel?.setTitle(known.title);
 }
 
 // Ctrl+V into an empty editor gets the same tags as the paste button.

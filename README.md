@@ -21,6 +21,22 @@
 
 線上使用：<https://enoooch0921.github.io/Lyric-formatting-tool/>
 
+### 直接存入 EasySlides
+
+右邊「排版結果」下方有 EasySlides 工具，不用再切換到 EasySlides 編輯：
+
+- **段落標籤**：`1`～`8`、`前副歌`、`副歌`、`橋段`、`結尾`、`Tag`。在左邊點一下要分段的那一行，再按按鈕，就會在那一行前面加上 `[1]`、`[chorus]` 等標籤；游標在空白行或已有標籤的行時，會改成這個標籤。
+- **存入 EasySlides**：輸入歌名、選資料庫（例如國語堂、台語堂），按「存入 EasySlides」，排版結果就寫進這台電腦的 EasySlides 資料庫。歌名已存在時會先詢問是否取代。回到 EasySlides 重新整理歌曲清單即可看到。
+- **從 EasySlides 開啟**：搜尋歌名或歌詞，把資料庫裡的歌載入編輯區重新排版，再存回去。
+
+第一次使用按「連接 EasySlides」，選擇「文件」裡的 `EasyslidesData` 資料夾並允許編輯；之後瀏覽器會記住，偶爾需要按「重新連接 EasySlides」再允許一次。需要 Chrome 或 Edge（使用瀏覽器的 File System Access API），Safari 和 Firefox 不支援。
+
+- 只在瀏覽器本機讀寫，不上傳任何資料；只會開啟 EasySlides 自己在 `DatabasesAdmin.db` 列出的資料庫。
+- 每個資料庫每天第一次寫入前，會備份到 `EasyslidesData\Admin\LyricToolBackups\`。
+- 新歌的筆劃排序資料依 EasySlides 的格式計算：筆劃數取自資料庫現有歌名，沒出現過的字用瀏覽器的筆劃排序推算。
+- 如果 EasySlides 正在寫入或鎖住資料庫，會顯示錯誤而不寫入，稍後再試或先關閉 EasySlides。
+- SQLite 使用 [sql.js](https://github.com/sql-js/sql.js) 1.17.0（MIT License，授權見 `vendor/sql.js-LICENSE.txt`），隨網站提供，只在第一次開啟資料庫時載入。
+
 ### PPT／PPTX 匯入
 
 可拖入最多 50 MB 的 `.ppt`（PowerPoint 97–2003 二進位格式）或 `.pptx` 檔案。工具只讀取目前投影片清單的文字，不讀取母片範例、備註、文件屬性或歷史編輯文字，並排除頁首頁尾、日期與頁碼欄位；底部獨立的 `9-1` 類頁次也會排除。
