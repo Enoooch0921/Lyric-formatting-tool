@@ -138,6 +138,9 @@
 
     // ---------- Save the result into EasySlides ----------
 
+    // The song last opened from EasySlides: { file, title, author }. Its author goes with
+    // a save only back to the same database under the same title (EasySlidesDB.authorForSave).
+    let openedSong = null;
     let saving = false;
     esSave.addEventListener('click', async () => {
         if (saving) return;
@@ -161,17 +164,29 @@
         saving = true;
         esSave.disabled = true;
         const dbName = esDatabase.selectedOptions[0]?.text || '';
+        const file = esDatabase.value;
+        const author = EasySlidesDB.authorForSave(openedSong, file, title);
+        const byline = author ? `（${author}）` : '';
         try {
             setStatus('存入中…');
             await getLibrary();
-            let result = await library.save(esDatabase.value, { title, contents });
+            let result = await library.save(file, { title, author, contents });
+            if (result.status === 'hidden') {
+                setStatus(`沒有存入：「${dbName}」裡已有同名的《${result.song.title}》${byline}，但它不在任何資料夾，EasySlides 清單看不到。請改用別的歌名，或先在 EasySlides 處理那首歌。`, true);
+                return;
+            }
             if (result.status === 'exists') {
-                if (!confirm(`「${dbName}」裡已經有《${result.song.title}》。\n\n要用目前的排版結果取代原本的歌詞嗎？\n（今天第一次寫入前會自動備份資料庫）`)) {
+                if (!confirm(`「${dbName}」裡已經有《${result.song.title}》${byline}。\n\n要用目前的排版結果取代原本的歌詞嗎？\n（今天第一次寫入前會自動備份資料庫）`)) {
                     setStatus('沒有變更。');
                     return;
                 }
-                result = await library.save(esDatabase.value, { title, contents, overwrite: true });
+                result = await library.save(file, { title, author, contents, overwrite: true });
             }
+            if (result.status === 'hidden' || result.status === 'exists') {
+                setStatus('資料庫剛被變更，沒有存入，請再按一次。', true);
+                return;
+            }
+            openedSong = { file, title: result.title, author };
             editorDirty = false;
             setStatus(`${result.status === 'updated' ? '已更新' : '已新增'}《${result.title}》到「${result.database}」。回到 EasySlides 重新整理歌曲清單就會看到。`);
         } catch (error) {
@@ -217,10 +232,15 @@
 
     async function openSong(song) {
         const full = await library.song(esDatabase.value, song.title, song.author);
-        if (!full) return;
+        if (!full) {
+            esDialogStatus.textContent = '這首歌已不在清單中，請重新搜尋。';
+            return;
+        }
         esDialog.close();
         importLyrics(full.contents, `已從 EasySlides 開啟《${full.title}》。`);
+        if (editorState.text !== full.contents) return; // the user kept the current lyrics
         esTitle.value = full.title;
+        openedSong = { file: esDatabase.value, title: full.title, author: full.author || '' };
     }
 
     esOpen.addEventListener('click', async () => {
@@ -240,6 +260,10 @@
     window.EasySlidesPanel = {
         setTitle(title) {
             if (title) esTitle.value = String(title).trim();
+        },
+        // New lyrics in the editor (import, paste, clear): no longer the song opened from EasySlides.
+        forgetSong() {
+            openedSong = null;
         }
     };
 

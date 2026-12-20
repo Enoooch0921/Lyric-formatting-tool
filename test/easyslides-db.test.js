@@ -101,3 +101,62 @@ test('empty title or lyrics are refused', () => {
     assert.throws(() => ES.saveSong(db, { title: ' ', contents: 'x' }), /歌名/);
     assert.throws(() => ES.saveSong(db, { title: '歌', contents: '\n\n' }), /歌詞/);
 });
+
+// A song with an author, one hidden in no folder, and one listed song: as in a real database.
+function authoredDb() {
+    const db = songsDb();
+    db.run(`INSERT INTO items (title1, author, contents, folderno, lastmodified) VALUES
+        ('奇異恩典', 'John Newton', '[1]\n舊歌詞', 1, '2026-02-01'),
+        ('隱藏的歌', '', '[1]\n隱藏', 0, '2026-02-02')`);
+    return db;
+}
+const count = db => db.exec('SELECT count(*) FROM items')[0].values[0][0];
+
+test('the author goes with a save only to the same database and title', () => {
+    const opened = { file: 'a.db', title: '奇異恩典', author: 'John Newton' };
+    assert.equal(ES.authorForSave(opened, 'a.db', '奇異恩典'), 'John Newton');
+    assert.equal(ES.authorForSave(opened, 'a.db', '  奇異恩典 '), 'John Newton');
+    assert.equal(ES.authorForSave({ ...opened, title: 'Amazing Grace' }, 'a.db', 'amazing grace'), 'John Newton');
+    assert.equal(ES.authorForSave(opened, 'a.db', '奇異恩典（新版）'), '', 'renamed');
+    assert.equal(ES.authorForSave(opened, 'b.db', '奇異恩典'), '', 'other database');
+    assert.equal(ES.authorForSave(null, 'a.db', '奇異恩典'), '', 'cleared or new song');
+});
+
+test('a song opened with an author is saved back over itself after confirmation', () => {
+    const db = authoredDb();
+    const opened = ES.findListedSong(db, '奇異恩典', 'John Newton');
+    const author = ES.authorForSave({ file: 'a.db', ...opened }, 'a.db', '奇異恩典');
+    const first = ES.saveSong(db, { title: '奇異恩典', author, contents: '[1]\n新歌詞' });
+    assert.equal(first.status, 'exists');
+    assert.equal(first.song.author, 'John Newton');
+    const before = count(db);
+    assert.equal(ES.saveSong(db, { title: '奇異恩典', author, contents: '[1]\n新歌詞', overwrite: true }).status, 'updated');
+    assert.equal(count(db), before, 'no second record');
+    assert.deepEqual(db.exec("SELECT author, contents FROM items WHERE title1 = '奇異恩典'")[0].values, [['John Newton', '[1]\n新歌詞']]);
+});
+
+test('a renamed song is a new record with no author', () => {
+    const db = authoredDb();
+    const author = ES.authorForSave({ file: 'a.db', title: '奇異恩典', author: 'John Newton' }, 'a.db', '奇異恩典 2');
+    assert.equal(ES.saveSong(db, { title: '奇異恩典 2', author, contents: '歌詞' }).status, 'created');
+    assert.equal(db.exec("SELECT author FROM items WHERE title1 = '奇異恩典 2'")[0].values[0][0], '');
+    assert.equal(db.exec("SELECT contents FROM items WHERE title1 = '奇異恩典'")[0].values[0][0], '[1]\n舊歌詞');
+});
+
+test('a hidden record is never changed, even when overwriting', () => {
+    const db = authoredDb();
+    const before = db.export();
+    for (const overwrite of [false, true]) {
+        const result = ES.saveSong(db, { title: '隱藏的歌', contents: '新的', overwrite });
+        assert.equal(result.status, 'hidden');
+    }
+    assert.deepEqual(db.export(), before);
+});
+
+test('search and open skip songs in no folder', () => {
+    const db = authoredDb();
+    assert.deepEqual(ES.searchSongs(db, '隱藏'), []);
+    assert.equal(ES.findListedSong(db, '隱藏的歌'), null);
+    assert.equal(ES.findListedSong(db, '奇異恩典', 'John Newton').author, 'John Newton');
+    assert.deepEqual(ES.searchSongs(db, '奇異').map(song => [song.title, song.author]), [['奇異恩典', 'John Newton']]);
+});

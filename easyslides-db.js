@@ -114,16 +114,31 @@
             .map(row => ({ name: row.name, file: row.filename, inUse: row.use === 1 }));
     }
 
+    // Songs with folderno 0 are in no folder: EasySlides does not list them, so neither do we.
     function searchSongs(db, query = '', limit = 40) {
         const like = `%${String(query).trim().replace(/[\\%_]/g, ch => '\\' + ch)}%`;
         return rows(db, `SELECT title1 AS title, author, lastmodified FROM items
-            WHERE title1 LIKE ? ESCAPE '\\' OR contents LIKE ? ESCAPE '\\'
+            WHERE folderno <> 0 AND (title1 LIKE ? ESCAPE '\\' OR contents LIKE ? ESCAPE '\\')
             ORDER BY (title1 LIKE ? ESCAPE '\\') DESC, lastmodified DESC, title1 LIMIT ?`, [like, like, like, limit]);
     }
 
+    // Any record with this title and author, listed or hidden (the key is title1 + author).
     function findSong(db, title, author = '') {
         return rows(db, `SELECT title1 AS title, author, folderno, contents, lastmodified FROM items
             WHERE title1 = ? AND author = ?`, [String(title).trim(), String(author).trim()])[0] || null;
+    }
+
+    function findListedSong(db, title, author = '') {
+        const song = findSong(db, title, author);
+        return song && song.folderno !== 0 ? song : null;
+    }
+
+    // Saving back keeps the author of the song opened from EasySlides only when it goes to
+    // the same database under the same title (EasySlides compares titles without case).
+    function authorForSave(opened, file, title) {
+        if (!opened || opened.file !== file) return '';
+        const same = String(title).trim().toLowerCase() === String(opened.title).trim().toLowerCase();
+        return same ? String(opened.author || '') : '';
     }
 
     // Per-song settings that belong to one song's media or performance, not to the
@@ -153,7 +168,8 @@
         return common ? stripSongSpecific(common.formatdata) : '';
     }
 
-    // Adds or replaces one song. Returns { status: 'exists' | 'created' | 'updated' }.
+    // Adds or replaces one song. Returns { status: 'exists' | 'hidden' | 'created' | 'updated' };
+    // 'exists' and 'hidden' change nothing.
     function saveSong(db, { title, author = '', contents, folderno = 1, overwrite = false, today = localDate() }) {
         title = String(title || '').trim();
         author = String(author || '').trim();
@@ -162,6 +178,8 @@
         if (!contents) throw new Error('沒有可匯入的歌詞');
 
         const existing = findSong(db, title, author);
+        // A hidden record (no folder) would be changed without the user ever seeing it.
+        if (existing && existing.folderno === 0) return { status: 'hidden', song: existing };
         if (existing && !overwrite) return { status: 'exists', song: existing };
         if (existing) {
             db.run(`UPDATE items SET contents = ?, contentsnormalized = '', lastmodified = ?
@@ -290,7 +308,7 @@
         }
 
         song(file, title, author) {
-            return this.withDatabase(file, db => { try { return findSong(db, title, author); } finally { db.close(); } });
+            return this.withDatabase(file, db => { try { return findListedSong(db, title, author); } finally { db.close(); } });
         }
 
         async backup(dbDir, file) {
@@ -310,7 +328,7 @@
                         throw new Error('EasySlides 正在寫入這個資料庫，請稍等幾秒再試。');
                     }
                     const result = saveSong(db, song);
-                    if (result.status === 'exists') return result;
+                    if (result.status === 'exists' || result.status === 'hidden') return { ...result, database: known.name };
                     await this.backup(dbDir, known.file);
                     const bytes = db.export();
                     const writable = await (await dbDir.getFileHandle(known.file)).createWritable();
@@ -329,5 +347,5 @@
         }
     }
 
-    return { normalizeContents, titleSortKeys, learnStrokes, estimateStrokes, localDate, layoutForNewSong, stripSongSpecific, listDatabases, searchSongs, findSong, saveSong, Library };
+    return { normalizeContents, titleSortKeys, learnStrokes, estimateStrokes, localDate, layoutForNewSong, stripSongSpecific, listDatabases, searchSongs, findSong, findListedSong, authorForSave, saveSong, Library };
 });

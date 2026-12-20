@@ -408,6 +408,7 @@ function importLyrics(text, message) {
     if (inputLyrics.value.trim() && inputLyrics.value !== text &&
         !confirm('確定用匯入內容取代目前的歌詞？可按「復原上一步」取回。')) return;
     updateEditor({ text, replaceYou: false, replaceHe: false });
+    window.EasySlidesPanel?.forgetSong();
     const activeSong = songChoices.querySelector('.song-choice[open]');
     if (activeSong) activeSong.open = false;
     setPptStatus(message);
@@ -577,6 +578,7 @@ function toggleReplacement(from) {
 function clearAll() {
     if (inputLyrics.value.trim() && confirm('確定清空編輯區的歌詞？可按「復原上一步」取回。')) {
         updateEditor({ text: '', replaceYou: false, replaceHe: false });
+        window.EasySlidesPanel?.forgetSong();
     }
 }
 
@@ -636,6 +638,7 @@ async function pasteFromClipboard() {
         }
         const known = labelKnownSong(text);
         updateEditor({ text, replaceYou: false, replaceHe: false });
+        window.EasySlidesPanel?.forgetSong();
         // A separate step, so 復原 returns to the lyrics as pasted.
         if (known) updateEditor({ text: known.text });
         currentSongTitle = known ? known.title : '';
@@ -669,6 +672,8 @@ function showKnownSong(known) {
 inputLyrics.addEventListener('paste', event => {
     const text = event.clipboardData?.getData('text/plain') || '';
     if (inputLyrics.value.trim() || !text.trim()) return;
+    // Lyrics pasted into an empty editor are a new song, not the one opened from EasySlides.
+    window.EasySlidesPanel?.forgetSong();
     const known = labelKnownSong(text);
     if (!known) return;
     event.preventDefault();
