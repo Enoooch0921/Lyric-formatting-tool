@@ -23,10 +23,10 @@
 
 ### 直接存入 EasySlides
 
-右邊「排版結果」下方有 EasySlides 工具，不用再切換到 EasySlides 編輯：
+EasySlides 工具都在主畫面上，不用再切換到 EasySlides 編輯：
 
-- **段落標籤**：`1`～`8`、`PreChorus`、`Chorus`、`Bridge`、`Ending`、`Tag`。在左邊點一下要分段的那一行，再按按鈕，就會在那一行前面加上 `[1]`、`[chorus]` 等標籤；游標在空白行或已有標籤的行時，會改成這個標籤。
-- **存入 EasySlides**：輸入歌名、選資料庫（例如國語堂、台語堂），按「存入 EasySlides」，排版結果就寫進這台電腦的 EasySlides 資料庫。歌名已存在時會先詢問是否取代。回到 EasySlides 重新整理歌曲清單即可看到。
+- **段落標籤**（左右兩欄中間）：`1`～`8`、`PreChorus`、`Chorus`、`Bridge`、`Ending`、`Tag`。在左邊點一下要分段的那一行，再按按鈕，就會在那一行前面加上 `[1]`、`[chorus]` 等標籤；游標在空白行或已有標籤的行時，會改成這個標籤。
+- **存入 EasySlides**（排版結果下方）：輸入歌名、選資料庫（例如國語堂、台語堂），按「存入 EasySlides」，排版結果就寫進這台電腦的 EasySlides 資料庫。歌名已存在時會先詢問是否取代。回到 EasySlides 重新整理歌曲清單即可看到。
 - **從 EasySlides 開啟**：搜尋歌名或歌詞，把資料庫裡的歌載入編輯區重新排版，再存回去。
 
 第一次使用按「連接 EasySlides」，選擇「文件」裡的 `EasyslidesData` 資料夾並允許編輯；之後瀏覽器會記住，偶爾需要按「重新連接 EasySlides」再允許一次。需要 Chrome 或 Edge（使用瀏覽器的 File System Access API），Safari 和 Firefox 不支援。
