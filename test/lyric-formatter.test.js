@@ -180,6 +180,33 @@ test('English that is sung stays; only the translation under each Chinese line g
     ].join('\n'));
 });
 
+test('a sung English chorus in Chinese lyrics is not a translation', () => {
+    const input = [
+        '1.當向雅各的神來呼求',
+        '祂的慈愛為萬代存留',
+        '我需要袮此刻再來行拯救',
+        '',
+        '※O God my God I need You',
+        'O God my God I need You now',
+        'How I need You now',
+        'O Rock O Rock of ages',
+        'I’m standing on Your faithfulness',
+        '',
+        '2.當向瑪利亞的神呼求',
+        '◎袮曾垂聽呼求 袮仍垂聽呼求',
+        '袮永不改變 袮永不改變'
+    ].join('\n');
+    const result = keepOddContentLines(input);
+    assert.equal(result.mode, 'translation');
+    assert.deepEqual(result.removedLines, []);
+    assert.equal(result.text, input);
+});
+
+test('a few Chinese lines followed by English are not enough to call lyrics translated', () => {
+    const input = '中文一\n中文二\n中文三\n中文四\nSung line one\n中文五';
+    assert.deepEqual(keepOddContentLines(input).removedLines, []);
+});
+
 test('lyrics with no Chinese drop every second line, not counting blank lines', () => {
     const result = keepOddContentLines('[1]\none\n\ntwo\n\nthree\n[chorus]\nfour\n\nfive');
     assert.equal(result.mode, 'alternate');

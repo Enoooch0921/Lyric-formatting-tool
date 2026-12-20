@@ -563,7 +563,7 @@ function keepOddLines() {
     const result = LyricFormatter.keepOddContentLines(inputLyrics.value);
     const translation = result.mode === 'translation';
     if (!result.removedLines.length) {
-        alert(translation ? '沒有找到緊接在中文下面的英文翻譯行。' : '沒有找到可移除的雙數行。');
+        alert(translation ? '沒有找到英文翻譯行：這份歌詞的英文看起來是要唱的，全部保留。' : '沒有找到可移除的雙數行。');
         return;
     }
     const sample = result.removedLines.slice(0, 5).map(item => `第 ${item.lineNumber} 行：${item.text}`).join('\n');

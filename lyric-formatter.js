@@ -287,36 +287,47 @@
         };
     }
 
-    // Removes translation lines. In bilingual lyrics an English line right under a Chinese
-    // line (blank lines between them don't matter) is that line's translation; an English line
-    // with no Chinese line of its own above it is sung, and stays. Lyrics with no Chinese at all
-    // fall back to every second line, counting only lines with words and restarting at section tags.
+    // Removes translation lines. In lyrics written as Chinese line + English translation, an
+    // English line right under a Chinese line (blank lines between them don't matter) is that
+    // line's translation; English with no Chinese line of its own above it is sung, and stays.
+    // Two checks keep sung English: lyrics count as translated only when at least half of the
+    // Chinese lines have an English line under them, and three or more English lines in a row
+    // are a sung English part (a translation is at most itself plus one sung line).
+    // Lyrics with no Chinese at all drop every second line, counting only lines with words and
+    // restarting at section tags.
     function keepOddContentLines(inputLyrics) {
         const lines = inputLyrics.split('\n');
         const kinds = lines.map(classifyLyricLine);
-        const bilingual = kinds.some(kind => kind === 'chinese' || kind === 'mixed');
+        const isChinese = kind => kind === 'chinese' || kind === 'mixed';
+        const hasChinese = kinds.some(isChinese);
         const remove = new Set();
-        let partner = false; // the last line with words is Chinese and has no translation yet
-        let counter = 0;
 
-        kinds.forEach((kind, index) => {
-            if (kind === 'blank') return;
-            if (kind === 'section') {
-                partner = false;
-                counter = 0;
-                return;
+        if (hasChinese) {
+            // Lines with words, split at section tags; blank lines are skipped.
+            const groups = [[]];
+            kinds.forEach((kind, index) => {
+                if (kind === 'section') groups.push([]);
+                else if (kind !== 'blank') groups[groups.length - 1].push(index);
+            });
+            const candidates = [];
+            let chineseLines = 0;
+            for (const group of groups) {
+                group.forEach((index, at) => {
+                    if (isChinese(kinds[index])) chineseLines++;
+                    if (kinds[index] !== 'english' || at === 0 || !isChinese(kinds[group[at - 1]])) return;
+                    let run = 0;
+                    while (at + run < group.length && kinds[group[at + run]] === 'english') run++;
+                    if (run <= 2) candidates.push(index);
+                });
             }
-            if (bilingual) {
-                if (kind === 'english' && partner) {
-                    remove.add(index);
-                    partner = false;
-                } else {
-                    partner = kind === 'chinese' || kind === 'mixed';
-                }
-            } else if (++counter % 2 === 0) {
-                remove.add(index);
-            }
-        });
+            if (candidates.length * 2 >= chineseLines) candidates.forEach(index => remove.add(index));
+        } else {
+            let counter = 0;
+            kinds.forEach((kind, index) => {
+                if (kind === 'section') counter = 0;
+                else if (kind !== 'blank' && ++counter % 2 === 0) remove.add(index);
+            });
+        }
 
         // A removed line between two blank lines takes one of them along.
         const keptLines = [];
@@ -331,7 +342,7 @@
         return {
             text: keptLines.join('\n'),
             removedLines: [...remove].map(index => ({ lineNumber: index + 1, text: lines[index] })),
-            mode: bilingual ? 'translation' : 'alternate'
+            mode: hasChinese ? 'translation' : 'alternate'
         };
     }
 
