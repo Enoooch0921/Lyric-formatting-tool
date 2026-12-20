@@ -57,6 +57,14 @@ test('a new song is added with sort keys learnt from the database', () => {
     assert.deepEqual(row, ['[1]\n第一句\n[chorus]\n副歌', 1, -1, '03', '052002709261591037202', '2026-12-20', '']);
 });
 
+test('a new song takes the layout of the most recently edited song', () => {
+    const db = songsDb();
+    db.run("UPDATE items SET formatdata = '<FontSize1>42</FontSize1>' WHERE title1 = '新酒'");
+    db.run("UPDATE items SET formatdata = '<FontSize1>36</FontSize1>' WHERE title1 = '祂是主'");
+    ES.saveSong(db, { title: '新歌', contents: '歌詞' });
+    assert.equal(db.exec("SELECT formatdata FROM items WHERE title1 = '新歌'")[0].values[0][0], '<FontSize1>36</FontSize1>');
+});
+
 test('an existing title is reported, then replaced only when asked', () => {
     const db = songsDb();
     const first = ES.saveSong(db, { title: '新酒', contents: '新的歌詞' });

@@ -144,12 +144,16 @@
         const strokes = estimateStrokes(Array.from(title),
             learnStrokes(rows(db, 'SELECT title1, cjkstrokecount FROM items')));
         const keys = titleSortKeys(title, strokes);
+        // A new song looks like the songs around it: it takes the per-song layout
+        // (background, fonts, sizes) of the most recently edited song that has one.
+        const layout = rows(db, `SELECT formatdata FROM items WHERE formatdata <> ''
+            ORDER BY lastmodified DESC LIMIT 1`)[0]?.formatdata || '';
         db.run(`INSERT INTO items (itemid, title1, title2, titlesnormalized, songnumber, folderno, oldfolderno,
             contents, contentsnormalized, sequence, author, authornormalized, copyright, copyrightnormalized,
             capo, timing, songkey, notations, category, cjkwordcount, cjkstrokecount, licenceadmin1, licenceadmin2,
             bookreference, userreference, cclisongnumber, rotatepattern, formatdata, lastmodified, foldername, t1)
-            VALUES ('', ?, '', '', 0, ?, 0, ?, '', '', ?, '', '', '', -1, '', '', '', '', ?, ?, '', '', '', '', '', '', '', ?, '', NULL)`,
-        [title, folderno, contents, author, keys.cjkwordcount, keys.cjkstrokecount, today]);
+            VALUES ('', ?, '', '', 0, ?, 0, ?, '', '', ?, '', '', '', -1, '', '', '', '', ?, ?, '', '', '', '', '', '', ?, ?, '', NULL)`,
+        [title, folderno, contents, author, keys.cjkwordcount, keys.cjkstrokecount, layout, today]);
         return { status: 'created', title };
     }
 
