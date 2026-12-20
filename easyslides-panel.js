@@ -71,21 +71,31 @@
         return library;
     }
 
+    const LIST_KEY = 'easyslides-databases';
+
+    // The destination stays visible: before linking, the list seen last time.
+    function fillDatabases(databases) {
+        const saved = localStorage.getItem(DB_KEY);
+        esDatabase.replaceChildren(...databases.map(db => new Option(db.name, db.file)));
+        if (databases.some(db => db.file === saved)) esDatabase.value = saved;
+    }
+
     function render() {
         const ready = linkState === 'ready';
-        esDatabase.hidden = !ready;
         esOpen.hidden = !ready;
-        esConnect.hidden = ready;
-        esConnect.textContent = linkState === 'needs-permission' ? '重新連接 EasySlides' : '連接 EasySlides';
+        // 存入 links the folder by itself the first time; this button is only for renewing access.
+        esConnect.hidden = linkState !== 'needs-permission';
+        esConnect.textContent = '重新連接';
     }
 
     async function loadDatabases() {
         const lib = await getLibrary();
         const databases = await lib.databases();
-        const saved = localStorage.getItem(DB_KEY);
-        esDatabase.replaceChildren(...databases.map(db => new Option(db.name, db.file)));
-        if (databases.some(db => db.file === saved)) esDatabase.value = saved;
         if (!databases.length) throw new Error('EasySlides 資料夾裡沒有資料庫。');
+        const chosen = esDatabase.value;
+        fillDatabases(databases);
+        if (databases.some(db => db.file === chosen)) esDatabase.value = chosen;
+        localStorage.setItem(LIST_KEY, JSON.stringify(databases.map(({ name, file }) => ({ name, file }))));
     }
 
     // Must run from a click: the browser asks the user for permission here.
@@ -124,7 +134,7 @@
     }
 
     esConnect.addEventListener('click', connect);
-    esDatabase.addEventListener('change', () => localStorage.setItem(DB_KEY, esDatabase.value));
+    esDatabase.addEventListener('change', () => { if (esDatabase.value) localStorage.setItem(DB_KEY, esDatabase.value); });
 
     // ---------- Save the result into EasySlides ----------
 
@@ -233,6 +243,10 @@
         }
     };
 
+    try {
+        const cached = JSON.parse(localStorage.getItem(LIST_KEY) || '[]');
+        if (cached.length) fillDatabases(cached);
+    } catch { /* no list yet */ }
     render();
     if (EasySlidesDB.Library.supported()) {
         (async () => {

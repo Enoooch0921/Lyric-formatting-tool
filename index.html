@@ -623,6 +623,7 @@
 
         .es-bar { flex-wrap: wrap; }
         .es-status { order: -1; }
+        .es-target { display: inline-flex; align-items: center; gap: 4px; color: var(--secondary); font-size: .88rem; white-space: nowrap; }
 
         @media (max-width: 820px) {
             .workspace { grid-template-columns: 1fr; }
@@ -732,7 +733,7 @@
                 <div class="panel-options es-bar">
                     <span id="esStatus" class="copy-status es-status" role="status" aria-live="polite"></span>
                     <input id="esTitle" class="es-title" type="text" placeholder="歌名" aria-label="EasySlides 歌名" autocomplete="off">
-                    <select id="esDatabase" aria-label="EasySlides 資料庫" hidden></select>
+                    <label class="es-target" title="要存進哪一個 EasySlides 資料庫">存到 <select id="esDatabase" aria-label="存到哪一個 EasySlides 資料庫"><option value="">國語堂／台語堂…</option></select></label>
                     <button id="esConnect" type="button" class="btn-ghost" hidden>連接 EasySlides</button>
                     <button id="esOpen" type="button" class="btn-ghost" title="從 EasySlides 開啟歌曲" hidden>開啟…</button>
                     <button id="esSave" type="button" class="btn-dark es-save">存入 EasySlides</button>
