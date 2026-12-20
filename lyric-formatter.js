@@ -136,7 +136,8 @@
         match = normalized.match(/^\[?\s*(pre[\s-]?chorus|chorus|bridge)\s*([1-4])(?:\s*\]|(?=\s|[:.]|$))\s*(?:[:.]\s*)?(.*)$/i);
         if (match) {
             const tag = match[1].toLowerCase().replace(/[\s-]/g, '');
-            return makeSection(tag + (match[2] === '1' ? '' : match[2]), match[3]);
+            // EasySlides writes a second chorus as [chorus 2], with a space.
+            return makeSection(match[2] === '1' ? tag : `${tag} ${match[2]}`, match[3]);
         }
 
         match = normalized.match(/^\[?\s*(pre[\s-]?(?:chorus|chrous|c)|pro[\s-]?(?:chorus|chrous|c)|chorus|chrous|chrouse|chros|bridge|brisge|brigde|br|pre|c|b|p)\s*\]?(?=\s|[:.]|$)\s*(?:[:.]\s*)?(.*)$/i);

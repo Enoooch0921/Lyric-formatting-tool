@@ -605,6 +605,7 @@
                     <label class="panel-title" for="outputLyrics">排版結果</label>
                     <div class="panel-actions">
                         <span class="copy-status" id="copyStatus" role="status"></span>
+                        <button id="saveEasySlidesBtn" type="button" class="btn-ghost" onclick="saveEasySlidesFile()" disabled title="存成 EasySlides 可匯入的 XML 檔">存成 EasySlides 檔</button>
                         <button id="copyBtn" type="button" class="btn-copy" onclick="copyToClipboard()" disabled>
                             <span class="copy-icon" aria-hidden="true"><span class="copy-icon-default">⧉</span><span class="copy-icon-success">✓</span></span>
                             複製結果
@@ -621,6 +622,7 @@
                         <input type="number" id="charLimit" name="charLimit" value="13" min="5" max="40">
                         字
                     </label>
+                    <button type="button" class="chip" onclick="autoSection()" title="依 EasySlides 標上 [1]、[chorus]、[bridge] 等段落">自動分段</button>
                     <span class="options-divider" aria-hidden="true"></span>
                     <button id="replaceYouBtn" type="button" class="chip" aria-pressed="false" onclick="toggleReplacement('你')">你 → 祢</button>
                     <button id="replaceHeBtn" type="button" class="chip" aria-pressed="false" onclick="toggleReplacement('他')">他 → 祂</button>
@@ -640,16 +642,16 @@
     <div class="drop-overlay" aria-hidden="true"><span>放開滑鼠，匯入歌詞檔</span></div>
 
     <script src="vendor/fflate-0.8.2.min.js"></script>
-    <script src="lyric-formatter.js?v=20261219-12"></script>
-    <script src="pptx-importer.js?v=20261219-12"></script>
+    <script src="lyric-formatter.js?v=20261220-1"></script>
+    <script src="pptx-importer.js?v=20261220-1"></script>
     <script src="vendor/cfb-1.2.2.min.js"></script>
     <script src="ppt-importer.js"></script>
-    <script src="doc-importer.js?v=20261219-12"></script>
-    <script src="docx-importer.js?v=20261219-12"></script>
-    <script src="text-importer.js?v=20261219-12"></script>
-    <script src="song-library.js?v=20261219-12"></script>
-    <script src="song-fingerprints.js?v=20261219-12"></script>
-    <script src="slide-sections.js?v=20261219-12"></script>
-    <script src="app.js?v=20261219-12"></script>
+    <script src="doc-importer.js?v=20261220-1"></script>
+    <script src="docx-importer.js?v=20261220-1"></script>
+    <script src="text-importer.js?v=20261220-1"></script>
+    <script src="song-library.js?v=20261220-1"></script>
+    <script src="song-fingerprints.js?v=20261220-1"></script>
+    <script src="slide-sections.js?v=20261220-1"></script>
+    <script src="app.js?v=20261220-1"></script>
 </body>
 </html>

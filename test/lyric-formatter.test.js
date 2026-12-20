@@ -169,7 +169,7 @@ test('wrap mode fits unspaced Chinese lines without adding spaces to their lyric
 
 test('keeps recognized EasySlides headings out of the displayed lyrics', () => {
     assert.equal(formatLyricsText('Intro\n引言\nChorus 2\n下一段\n[PreChorus3]\n三唱\n[Bridge 4]\n四唱\nTag\n再唱\nEnding\n末句', 13),
-        '引言\n\n[chorus2]\n下一段\n\n[prechorus3]\n三唱\n\n[bridge4]\n四唱\n\n[tag]\n再唱\n\n[ending]\n末句');
+        '引言\n\n[chorus 2]\n下一段\n\n[prechorus 3]\n三唱\n\n[bridge 4]\n四唱\n\n[tag]\n再唱\n\n[ending]\n末句');
     assert.equal(parseSectionLine('Tag me later'), null);
     assert.equal(parseSectionLine('Ending with praise'), null);
 });
