@@ -287,25 +287,51 @@
         };
     }
 
+    // Removes translation lines. In bilingual lyrics an English line right under a Chinese
+    // line (blank lines between them don't matter) is that line's translation; an English line
+    // with no Chinese line of its own above it is sung, and stays. Lyrics with no Chinese at all
+    // fall back to every second line, counting only lines with words and restarting at section tags.
     function keepOddContentLines(inputLyrics) {
-        const removedLines = [];
-        let contentCounter = 0;
+        const lines = inputLyrics.split('\n');
+        const kinds = lines.map(classifyLyricLine);
+        const bilingual = kinds.some(kind => kind === 'chinese' || kind === 'mixed');
+        const remove = new Set();
+        let partner = false; // the last line with words is Chinese and has no translation yet
+        let counter = 0;
 
-        const keptLines = inputLyrics.split('\n').filter((line, index) => {
-            if (!line.trim() || parseSectionLine(line, { allowCompactShortcuts: true })) {
-                contentCounter = 0;
-                return true;
+        kinds.forEach((kind, index) => {
+            if (kind === 'blank') return;
+            if (kind === 'section') {
+                partner = false;
+                counter = 0;
+                return;
             }
+            if (bilingual) {
+                if (kind === 'english' && partner) {
+                    remove.add(index);
+                    partner = false;
+                } else {
+                    partner = kind === 'chinese' || kind === 'mixed';
+                }
+            } else if (++counter % 2 === 0) {
+                remove.add(index);
+            }
+        });
 
-            contentCounter++;
-            const shouldKeep = contentCounter % 2 === 1;
-            if (!shouldKeep) removedLines.push({ lineNumber: index + 1, text: line });
-            return shouldKeep;
+        // A removed line between two blank lines takes one of them along.
+        const keptLines = [];
+        lines.forEach((line, index) => {
+            if (!remove.has(index)) {
+                keptLines.push(line);
+            } else if (keptLines.length && !keptLines[keptLines.length - 1].trim() && !String(lines[index + 1] ?? '').trim()) {
+                keptLines.pop();
+            }
         });
 
         return {
             text: keptLines.join('\n'),
-            removedLines
+            removedLines: [...remove].map(index => ({ lineNumber: index + 1, text: lines[index] })),
+            mode: bilingual ? 'translation' : 'alternate'
         };
     }
 

@@ -561,11 +561,17 @@ function filterByLanguage(language, label) {
 
 function keepOddLines() {
     const result = LyricFormatter.keepOddContentLines(inputLyrics.value);
+    const translation = result.mode === 'translation';
     if (!result.removedLines.length) {
-        alert('沒有找到可移除的雙數內容行。');
+        alert(translation ? '沒有找到緊接在中文下面的英文翻譯行。' : '沒有找到可移除的雙數行。');
         return;
     }
-    if (confirm(`確定移除每個段落內的雙數內容行？共 ${result.removedLines.length} 行，可復原。`)) {
+    const sample = result.removedLines.slice(0, 5).map(item => `第 ${item.lineNumber} 行：${item.text}`).join('\n');
+    const more = result.removedLines.length > 5 ? '\n…' : '';
+    const what = translation
+        ? '緊接在中文下面的英文翻譯行（單獨要唱的英文會保留）'
+        : '雙數行（空行不算，段落標籤後重新計算）';
+    if (confirm(`確定移除${what}？共 ${result.removedLines.length} 行，可復原。\n\n${sample}${more}`)) {
         updateEditor({ text: result.text });
     }
 }

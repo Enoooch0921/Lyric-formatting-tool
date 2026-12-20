@@ -122,7 +122,7 @@ test('language filters keep section, mixed, neutral, and blank lines', () => {
     assert.deepEqual(english.removedLines, [{ lineNumber: 2, text: '單單仰望祢' }]);
 });
 
-test('odd-line removal resets per section and stanza while preserving structure', () => {
+test('translation removal keeps structure and drops the English under each Chinese line', () => {
     const input = [
         'Verse 1',
         '中文一',
@@ -136,6 +136,7 @@ test('odd-line removal resets per section and stanza while preserving structure'
     ].join('\n');
 
     const result = keepOddContentLines(input);
+    assert.equal(result.mode, 'translation');
     assert.equal(result.text, [
         'Verse 1',
         '中文一',
@@ -145,6 +146,44 @@ test('odd-line removal resets per section and stanza while preserving structure'
         '中文三'
     ].join('\n'));
     assert.deepEqual(result.removedLines.map(line => line.lineNumber), [3, 6, 9]);
+});
+
+test('blank lines between a line and its translation do not count as lines', () => {
+    const result = keepOddContentLines('中文一\n\nEnglish one\n\n中文二\n\nEnglish two');
+    assert.equal(result.text, '中文一\n\n中文二');
+});
+
+test('English that is sung stays; only the translation under each Chinese line goes', () => {
+    const input = [
+        '當我睜開我雙眼',
+        'When I open up my eyes',
+        '憂慮全都mute掉 因祢輕聲呼喚',
+        'You mute all of my fears / Your whisper stills my cries',
+        'You are so good, so good to me',
+        '',
+        '我無法停止讚美 You make all things new',
+        'I cannot stop praising You / You make all things new',
+        'You’re so good, so good, so good, so good to me',
+        '',
+        '(We sing) 哈利路亞 哈利路亞 哈利路亞',
+        '(We sing) Hallelujah, hallelujah, hallelujah'
+    ].join('\n');
+    assert.equal(keepOddContentLines(input).text, [
+        '當我睜開我雙眼',
+        '憂慮全都mute掉 因祢輕聲呼喚',
+        'You are so good, so good to me',
+        '',
+        '我無法停止讚美 You make all things new',
+        'You’re so good, so good, so good, so good to me',
+        '',
+        '(We sing) 哈利路亞 哈利路亞 哈利路亞'
+    ].join('\n'));
+});
+
+test('lyrics with no Chinese drop every second line, not counting blank lines', () => {
+    const result = keepOddContentLines('[1]\none\n\ntwo\n\nthree\n[chorus]\nfour\n\nfive');
+    assert.equal(result.mode, 'alternate');
+    assert.equal(result.text, '[1]\none\n\nthree\n[chorus]\nfour');
 });
 
 test('formatting clamps the configured character limit', () => {
