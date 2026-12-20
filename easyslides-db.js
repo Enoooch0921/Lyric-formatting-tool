@@ -126,6 +126,33 @@
             WHERE title1 = ? AND author = ?`, [String(title).trim(), String(author).trim()])[0] || null;
     }
 
+    // Per-song settings that belong to one song's media or performance, not to the
+    // look: they are reset to EasySlides' defaults instead of copied.
+    const SONG_SPECIFIC_DEFAULTS = {
+        BackgroundPicture: '', MediaOption: '0', MediaVolume: '50', MediaBalance: '0', MediaMute: '0',
+        MediaRepeat: '0', MediaWidescreen: '0', MediaCaptureDeviceNumber: '1',
+        KeyTransposeOffset: '0', PreviousKeyTransposeOffset: '0', CapoZero: '0', ShowNotations: '0'
+    };
+
+    function stripSongSpecific(formatdata) {
+        let out = formatdata;
+        for (const [field, value] of Object.entries(SONG_SPECIFIC_DEFAULTS)) {
+            const pattern = new RegExp(`<${field}\\s*/>|<${field}>[^<]*</${field}>`, 'g');
+            out = out.replace(pattern, value === '' ? `<${field} />` : `<${field}>${value}</${field}>`);
+        }
+        return out;
+    }
+
+    // A new song looks like the songs around it: the layout (background colour, fonts,
+    // sizes, positions) most songs in active folders share, without test songs, and
+    // with media and performance settings reset.
+    function layoutForNewSong(db) {
+        const common = rows(db, `SELECT formatdata, count(*) AS n, max(lastmodified) AS latest FROM items
+            WHERE folderno <> 0 AND formatdata <> '' AND title1 NOT LIKE '%測試%' AND lower(title1) NOT LIKE '%test%'
+            GROUP BY formatdata ORDER BY n DESC, latest DESC LIMIT 1`)[0];
+        return common ? stripSongSpecific(common.formatdata) : '';
+    }
+
     // Adds or replaces one song. Returns { status: 'exists' | 'created' | 'updated' }.
     function saveSong(db, { title, author = '', contents, folderno = 1, overwrite = false, today = localDate() }) {
         title = String(title || '').trim();
@@ -144,10 +171,7 @@
         const strokes = estimateStrokes(Array.from(title),
             learnStrokes(rows(db, 'SELECT title1, cjkstrokecount FROM items')));
         const keys = titleSortKeys(title, strokes);
-        // A new song looks like the songs around it: it takes the per-song layout
-        // (background, fonts, sizes) of the most recently edited song that has one.
-        const layout = rows(db, `SELECT formatdata FROM items WHERE formatdata <> ''
-            ORDER BY lastmodified DESC LIMIT 1`)[0]?.formatdata || '';
+        const layout = layoutForNewSong(db);
         db.run(`INSERT INTO items (itemid, title1, title2, titlesnormalized, songnumber, folderno, oldfolderno,
             contents, contentsnormalized, sequence, author, authornormalized, copyright, copyrightnormalized,
             capo, timing, songkey, notations, category, cjkwordcount, cjkstrokecount, licenceadmin1, licenceadmin2,
@@ -305,5 +329,5 @@
         }
     }
 
-    return { normalizeContents, titleSortKeys, learnStrokes, estimateStrokes, localDate, listDatabases, searchSongs, findSong, saveSong, Library };
+    return { normalizeContents, titleSortKeys, learnStrokes, estimateStrokes, localDate, layoutForNewSong, stripSongSpecific, listDatabases, searchSongs, findSong, saveSong, Library };
 });

@@ -57,12 +57,24 @@ test('a new song is added with sort keys learnt from the database', () => {
     assert.deepEqual(row, ['[1]\n第一句\n[chorus]\n副歌', 1, -1, '03', '052002709261591037202', '2026-12-20', '']);
 });
 
-test('a new song takes the layout of the most recently edited song', () => {
+test('a new song takes the layout most active songs share, without media or key settings', () => {
     const db = songsDb();
-    db.run("UPDATE items SET formatdata = '<FontSize1>42</FontSize1>' WHERE title1 = '新酒'");
-    db.run("UPDATE items SET formatdata = '<FontSize1>36</FontSize1>' WHERE title1 = '祂是主'");
+    const look = size => `<FontSize1>${size}</FontSize1>\r\n<MediaVolume>80</MediaVolume>\r\n<BackgroundPicture>C:\\bg.jpg</BackgroundPicture>\r\n<KeyTransposeOffset>2</KeyTransposeOffset>`;
+    db.run(`UPDATE items SET formatdata = ? WHERE title1 IN ('新酒', '祂是主')`, [look(42)]);
+    // A newer layout used by one song, one used only by songs outside any folder, and a test song.
+    db.run(`INSERT INTO items (title1, author, folderno, formatdata, lastmodified) VALUES
+        ('最新', '', 1, ?, '2026-12-01'), ('停用一', '', 0, ?, '2026-12-02'), ('停用二', '', 0, ?, '2026-12-02'),
+        ('停用三', '', 0, ?, '2026-12-02'), ('測試歌曲（請刪除）', '', 1, ?, '2026-12-03'), ('測試二', '', 1, ?, '2026-12-03'), ('測試三', '', 1, ?, '2026-12-03')`,
+    [look(30), look(20), look(20), look(20), look(10), look(10), look(10)]);
     ES.saveSong(db, { title: '新歌', contents: '歌詞' });
-    assert.equal(db.exec("SELECT formatdata FROM items WHERE title1 = '新歌'")[0].values[0][0], '<FontSize1>36</FontSize1>');
+    assert.equal(db.exec("SELECT formatdata FROM items WHERE title1 = '新歌'")[0].values[0][0],
+        '<FontSize1>42</FontSize1>\r\n<MediaVolume>50</MediaVolume>\r\n<BackgroundPicture />\r\n<KeyTransposeOffset>0</KeyTransposeOffset>');
+});
+
+test('a database with no layouts gives new songs EasySlides defaults', () => {
+    const db = songsDb();
+    ES.saveSong(db, { title: '新歌', contents: '歌詞' });
+    assert.equal(db.exec("SELECT formatdata FROM items WHERE title1 = '新歌'")[0].values[0][0], '');
 });
 
 test('an existing title is reported, then replaced only when asked', () => {
