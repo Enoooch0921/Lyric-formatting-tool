@@ -115,11 +115,19 @@
     }
 
     // Songs with folderno 0 are in no folder: EasySlides does not list them, so neither do we.
+    // 你/祢/袮, 他/她/祂 and 啊/阿 are the same letter for searching: typing either finds both.
+    function sameLetters(text) {
+        return String(text).replace(/[你袮]/g, '祢').replace(/[他她]/g, '祂').replace(/啊/g, '阿');
+    }
+    const SQL_SAME_LETTERS = column => [['你', '祢'], ['袮', '祢'], ['他', '祂'], ['她', '祂'], ['啊', '阿']]
+        .reduce((sql, [from, to]) => `REPLACE(${sql}, '${from}', '${to}')`, column);
+
     function searchSongs(db, query = '', limit = 40) {
-        const like = `%${String(query).trim().replace(/[\\%_]/g, ch => '\\' + ch)}%`;
+        const like = `%${sameLetters(String(query).trim()).replace(/[\\%_]/g, ch => '\\' + ch)}%`;
+        const title = SQL_SAME_LETTERS('title1'), contents = SQL_SAME_LETTERS('contents');
         return rows(db, `SELECT title1 AS title, author, lastmodified FROM items
-            WHERE folderno <> 0 AND (title1 LIKE ? ESCAPE '\\' OR contents LIKE ? ESCAPE '\\')
-            ORDER BY (title1 LIKE ? ESCAPE '\\') DESC, lastmodified DESC, title1 LIMIT ?`, [like, like, like, limit]);
+            WHERE folderno <> 0 AND (${title} LIKE ? ESCAPE '\\' OR ${contents} LIKE ? ESCAPE '\\')
+            ORDER BY (${title} LIKE ? ESCAPE '\\') DESC, lastmodified DESC, title1 LIMIT ?`, [like, like, like, limit]);
     }
 
     // Any record with this title and author, listed or hidden (the key is title1 + author).
@@ -266,7 +274,7 @@
     function titleKey(title) {
         return baseTitle(title).toLowerCase()
             .replace(/[\s\p{P}\p{S}]/gu, '')
-            .replace(/你/g, '祢').replace(/[他她]/g, '祂').replace(/啊/g, '阿');
+            .replace(/[你袮]/g, '祢').replace(/[他她]/g, '祂').replace(/啊/g, '阿');
     }
 
     function looksAlike(a, b) {
@@ -293,7 +301,7 @@
     function lyricSimilarity(a, b) {
         const pairs = text => {
             const plain = normalizeContents(text).replace(/^\[[^\]]*\]$/gm, '').replace(/[\s\p{P}\p{S}]/gu, '')
-                .replace(/你/g, '祢').replace(/[他她]/g, '祂').replace(/啊/g, '阿');
+                .replace(/[你袮]/g, '祢').replace(/[他她]/g, '祂').replace(/啊/g, '阿');
             const chars = Array.from(plain);
             const counts = new Map();
             for (let i = 0; i < chars.length - 1; i++) {

@@ -160,6 +160,18 @@ test('search and open skip songs in no folder', () => {
     assert.equal(ES.findListedSong(db, '奇異恩典', 'John Newton').author, 'John Newton');
     assert.deepEqual(ES.searchSongs(db, '奇異').map(song => [song.title, song.author]), [['奇異恩典', 'John Newton']]);
 });
+test('search finds 祢 when 你 is typed, and 祂 for 他', () => {
+    const db = songsDb();
+    db.run(`INSERT INTO items (title1, author, contents, folderno, lastmodified) VALUES
+        ('主我仰望祢', '', '[1]\n主我仰望祢 我全然信靠祢', 1, '2024-01-01'),
+        ('高舉十架', '', '[1]\n祂賜給我喜樂', 1, '2024-01-01'),
+        ('舊寫法', '', '[1]\n袮是我的力量', 1, '2024-01-01')`);
+    assert.deepEqual(ES.searchSongs(db, '仰望你').map(song => song.title), ['主我仰望祢']);
+    assert.deepEqual(ES.searchSongs(db, '他賜給我').map(song => song.title), ['高舉十架']);
+    assert.deepEqual(ES.searchSongs(db, '你是我的力量').map(song => song.title), ['舊寫法']);
+    assert.deepEqual(ES.searchSongs(db, '祢是我的力量').map(song => song.title), ['舊寫法']);
+});
+
 // Two versions of one Christmas song, as in the 國語堂 database.
 function versionsDb() {
     const db = songsDb();
