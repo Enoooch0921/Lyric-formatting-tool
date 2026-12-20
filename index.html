@@ -553,21 +553,27 @@
         }
         body.is-dragging-file .drop-overlay { display: grid; }
 
-        /* EasySlides: section tags and the database bar */
-        .es-tags { gap: 4px; }
-        .es-label { color: var(--secondary); font-size: .88rem; margin-right: 4px; cursor: help; }
+        /* Compact option rows, so the result keeps its height on a small window */
+        .panel-options { gap: 6px; padding-block: 6px; }
+        .panel-options .chip, .more-tools > summary.chip { padding: 3px 10px; font-size: .86rem; }
+        .panel-options select { padding: 4px 8px; font-size: .9rem; }
+        .width-field input { width: 46px; padding: 2px 4px; }
+
+        /* EasySlides: section tags above the result, the database bar below it */
+        .es-tags { gap: 3px; padding-block: 5px; }
         .tag-chip {
             background: transparent; box-shadow: none; border: 1px solid var(--border-color); color: var(--text-main);
-            min-width: 32px; padding: 4px 9px; border-radius: 6px; font-size: .88rem; justify-content: center;
+            min-width: 26px; padding: 2px 7px; border-radius: 5px; font-size: .82rem; line-height: 1.5; justify-content: center;
         }
         .tag-chip:hover { background: #f4f2ed; border-color: #c9c3b6; }
-        .es-bar { gap: 6px; }
+        .es-tags .options-divider { height: 18px; }
+        .es-bar { gap: 6px; flex-wrap: wrap; border-bottom: none; border-top: 1px solid var(--border-color); padding-block: 6px; }
         .es-title {
-            flex: 1 1 140px; min-width: 0; padding: 6px 10px; border: 1px solid var(--border-color); border-radius: 6px;
-            font: inherit; color: var(--text-main);
+            flex: 1 1 100px; min-width: 0; padding: 5px 9px; border: 1px solid var(--border-color); border-radius: 6px;
+            font: inherit; font-size: .92rem; color: var(--text-main);
         }
-        .es-bar select { max-width: 9em; }
-        .es-bar .btn-ghost, .es-save { padding: 6px 12px; font-size: .9rem; }
+        .es-bar select { max-width: 7.5em; padding: 5px 8px; }
+        .es-bar .btn-ghost, .es-save { padding: 6px 10px; font-size: .88rem; white-space: nowrap; }
         .es-status { flex-basis: 100%; }
         .es-status:empty { display: none; }
         .es-dialog {
@@ -669,7 +675,7 @@
                     </details>
                 </div>
                 <div class="panel-options es-tags" role="toolbar" aria-label="插入段落標籤">
-                    <span class="es-label" title="在左邊游標所在的那一行前面加上段落標籤">Section</span>
+                    
                     <button type="button" class="tag-chip" data-tag="[1]">1</button>
                     <button type="button" class="tag-chip" data-tag="[2]">2</button>
                     <button type="button" class="tag-chip" data-tag="[3]">3</button>
@@ -685,15 +691,15 @@
                     <button type="button" class="tag-chip" data-tag="[ending]">Ending</button>
                     <button type="button" class="tag-chip" data-tag="[tag]">Tag</button>
                 </div>
+                <textarea id="outputLyrics" name="outputLyrics" readonly spellcheck="false" placeholder="排版結果會出現在這裡&#10;&#10;按「複製結果」，貼到 EasySlides"></textarea>
                 <div class="panel-options es-bar">
                     <input id="esTitle" class="es-title" type="text" placeholder="歌名" aria-label="EasySlides 歌名" autocomplete="off">
                     <select id="esDatabase" aria-label="EasySlides 資料庫" hidden></select>
                     <button id="esConnect" type="button" class="btn-ghost" hidden>連接 EasySlides</button>
-                    <button id="esOpen" type="button" class="btn-ghost" hidden>從 EasySlides 開啟</button>
+                    <button id="esOpen" type="button" class="btn-ghost" title="從 EasySlides 開啟歌曲" hidden>開啟…</button>
                     <button id="esSave" type="button" class="btn-dark es-save">存入 EasySlides</button>
                     <span id="esStatus" class="copy-status es-status" role="status" aria-live="polite"></span>
                 </div>
-                <textarea id="outputLyrics" name="outputLyrics" readonly spellcheck="false" placeholder="排版結果會出現在這裡&#10;&#10;按「複製結果」，貼到 EasySlides"></textarea>
             </section>
         </main>
     </div>
