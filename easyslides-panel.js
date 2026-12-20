@@ -90,6 +90,8 @@
     function render() {
         const ready = linkState === 'ready';
         esOpen.hidden = !ready;
+        const scheduleButton = document.getElementById('esScheduleOpen');
+        if (scheduleButton) scheduleButton.hidden = !ready;
         // Until the folder is linked, the way in is always visible: 連接 the first time,
         // 重新連接 when the browser's permission has lapsed.
         esConnect.hidden = ready;
@@ -287,6 +289,7 @@
                 setStatus('存入中…');
             }
             esTitle.value = result.title;
+            window.EasySlidesSchedule?.songSaved({ file, title: result.title });
             openedSong = { file, title: result.title, author: request.author };
             localStorage.setItem(DB_KEY, file);
             editorDirty = false;
@@ -366,6 +369,13 @@
         // New lyrics in the editor (import, paste, clear): no longer the song opened from EasySlides.
         forgetSong() {
             openedSong = null;
+        },
+        setStatus,
+        database: () => ({ file: esDatabase.value, name: esDatabase.selectedOptions[0]?.text || '' }),
+        // The linked library with sql.js loaded, linking first if needed (must run from a click); null if not linked.
+        async library() {
+            if (linkState !== 'ready' && !await connect()) return null;
+            return getLibrary();
         }
     };
 

@@ -161,11 +161,83 @@
     // A new song looks like the songs around it: the layout (background colour, fonts,
     // sizes, positions) most songs in active folders share, without test songs, and
     // with media and performance settings reset.
-    function layoutForNewSong(db) {
-        const common = rows(db, `SELECT formatdata, count(*) AS n, max(lastmodified) AS latest FROM items
+    function commonLayout(db) {
+        return rows(db, `SELECT formatdata, count(*) AS n, max(lastmodified) AS latest FROM items
             WHERE folderno <> 0 AND formatdata <> '' AND title1 NOT LIKE '%測試%' AND lower(title1) NOT LIKE '%test%'
-            GROUP BY formatdata ORDER BY n DESC, latest DESC LIMIT 1`)[0];
-        return common ? stripSongSpecific(common.formatdata) : '';
+            GROUP BY formatdata ORDER BY n DESC, latest DESC LIMIT 1`)[0]?.formatdata || '';
+    }
+
+    function layoutForNewSong(db) {
+        const common = commonLayout(db);
+        return common ? stripSongSpecific(common) : '';
+    }
+
+    // ---------- Schedules (日程安排, Admin\Schedules\*.esw) ----------
+
+    // An .esw file is XML: one <ListItem> with a <ListHeader> and an <Item> per entry. A song
+    // entry is <ItemID>D{database file};{title length};{title};</ItemID>, <Title1>, <Folder> (the
+    // database's name) and <FormatData> (the song's own layout, or the database's usual one).
+    // Entries that are not songs (Bible passages, media…) are kept exactly as they were.
+
+    function xmlText(text) {
+        return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function xmlUnescape(text) {
+        return String(text).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+            .replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+    }
+
+    function parseSchedule(xml) {
+        const eol = xml.includes('\r\n') ? '\r\n' : '\n';
+        const end = xml.lastIndexOf('</ListItem>');
+        if (end < 0) throw new Error('看不懂這個歌單檔');
+        const first = xml.indexOf('<Item>');
+        const itemsStart = first >= 0 && first < end ? first : end;
+        const prefix = xml.slice(0, itemsStart).replace(/\s*$/, '');
+        const suffix = xml.slice(end);
+        const items = [];
+        for (const match of xml.slice(itemsStart, end).matchAll(/<Item>[\s\S]*?<\/Item>/g)) {
+            const raw = match[0];
+            const field = name => (raw.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`)) || [])[1];
+            const id = xmlUnescape(field('ItemID') || '');
+            const song = id.match(/^D([^;]*);(\d+);([\s\S]*);$/);
+            const title1 = xmlUnescape(field('Title1') || '');
+            if (song && Number(song[2]) === song[3].length) {
+                items.push({ kind: 'song', file: song[1], title: song[3], folder: xmlUnescape(field('Folder') || ''),
+                    formatdata: field('FormatData') ?? '' });
+            } else {
+                items.push({ kind: 'other', title: title1 || id, raw });
+            }
+        }
+        return { prefix, suffix, eol, items };
+    }
+
+    function scheduleItemXml(item, eol) {
+        if (item.kind === 'other') return item.raw;
+        const formatdata = String(item.formatdata || '').replace(/\r?\n/g, eol);
+        return [
+            '<Item>',
+            `      <ItemID>D${xmlText(item.file)};${item.title.length};${xmlText(item.title)};</ItemID>`,
+            `      <Title1>${xmlText(item.title)}</Title1>`,
+            `      <Folder>${xmlText(item.folder)}</Folder>`,
+            `      <FormatData>${formatdata}</FormatData>`,
+            '    </Item>'
+        ].join(eol);
+    }
+
+    function buildSchedule(parsed, items) {
+        const { prefix, suffix, eol } = parsed;
+        const body = items.map(item => `    ${scheduleItemXml(item, eol)}${eol}`).join('');
+        return `${prefix}${eol}${body}  ${suffix.replace(/^\s*/, '')}`;
+    }
+
+    // A schedule entry for one song: its own layout, or the one most songs share (as EasySlides does).
+    function scheduleItem(db, database, title) {
+        const song = rows(db, 'SELECT title1, formatdata FROM items WHERE title1 = ? AND folderno <> 0', [title])[0];
+        if (!song) throw new Error(`「${database.name}」裡找不到《${title}》`);
+        return { kind: 'song', file: database.file, folder: database.name, title: song.title1,
+            formatdata: song.formatdata || commonLayout(db) };
     }
 
     // ---------- Versions and look-alike titles ----------
@@ -410,6 +482,79 @@
             await writable.close();
         }
 
+        // ---------- Schedules ----------
+
+        async schedulesDir() {
+            return childDir(this.admin, 'Schedules');
+        }
+
+        async schedules() {
+            const names = [];
+            for await (const [name, handle] of (await this.schedulesDir()).entries()) {
+                if (handle.kind === 'file' && /\.esw$/i.test(name)) names.push(name.replace(/\.esw$/i, ''));
+            }
+            return names.sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+        }
+
+        async readSchedule(name) {
+            const file = await (await (await this.schedulesDir()).getFileHandle(`${name}.esw`)).getFile();
+            return parseSchedule(await file.text());
+        }
+
+        // The schedule EasySlides has open (it keeps that one in memory and writes it back on close).
+        async currentSchedule() {
+            try {
+                for await (const [name, handle] of (await childDir(this.admin, 'UserProfiles')).entries()) {
+                    if (handle.kind !== 'file' || !/\.xml$/i.test(name)) continue;
+                    const match = (await (await handle.getFile()).text()).match(/<Current_Schedule>([^<]*)<\/Current_Schedule>/);
+                    if (match) return xmlUnescape(match[1]);
+                }
+            } catch { /* no profile */ }
+            return '';
+        }
+
+        async writeSchedule(name, parsed, items) {
+            const dir = await this.schedulesDir();
+            const handle = await dir.getFileHandle(`${name}.esw`);
+            const backups = await (await this.admin.getDirectoryHandle('LyricToolBackups', { create: true }))
+                .getDirectoryHandle('Schedules', { create: true });
+            const backupName = `${name}-${localDate()}.esw`;
+            if (!await exists(backups, backupName)) {
+                const writable = await (await backups.getFileHandle(backupName, { create: true })).createWritable();
+                await writable.write(await handle.getFile());
+                await writable.close();
+            }
+            const writable = await handle.createWritable();
+            try {
+                await writable.write('\ufeff' + buildSchedule(parsed, items).replace(/^\ufeff/, ''));
+                await writable.close();
+            } catch (error) {
+                await writable.abort().catch(() => {});
+                throw new Error(`無法寫入歌單（${error.message}）。`);
+            }
+        }
+
+        // Every listed song of every database, for searching and matching in the schedule.
+        async catalog() {
+            const songs = [];
+            for (const database of await this.databases()) {
+                await this.withDatabase(database.file, db => {
+                    try {
+                        for (const song of rows(db, `SELECT title1 AS title, author, contents, lastmodified FROM items
+                            WHERE folderno <> 0 ORDER BY title1`)) {
+                            songs.push({ ...song, file: database.file, database: database.name });
+                        }
+                    } finally {
+                        db.close();
+                    }
+                });
+            }
+            return songs;
+        }
+
+        scheduleItem(file, title) {
+            return this.withDatabase(file, (db, dir, known) => { try { return scheduleItem(db, known, title); } finally { db.close(); } });
+        }
         save(file, song) {
             return this.withDatabase(file, async (db, dbDir, known) => {
                 try {
@@ -437,5 +582,6 @@
     }
 
     return { normalizeContents, titleSortKeys, learnStrokes, estimateStrokes, localDate, layoutForNewSong, stripSongSpecific, listDatabases, searchSongs, findSong, findListedSong, authorForSave, saveSong,
-        baseTitle, nextVersionTitle, titleKey, similarSongs, lyricSimilarity, renameSong, Library };
+        baseTitle, nextVersionTitle, titleKey, similarSongs, lyricSimilarity, renameSong,
+        commonLayout, parseSchedule, buildSchedule, scheduleItem, Library };
 });

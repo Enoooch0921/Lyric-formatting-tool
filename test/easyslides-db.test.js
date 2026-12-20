@@ -231,3 +231,62 @@ test('renaming a song moves it to the new title with new sort keys', () => {
     assert.deepEqual(ES.titleSortKeys('普世歡騰 (2)', ES.learnStrokes([])).cjkwordcount, '03');
     assert.equal(db.exec("SELECT count(*) FROM items WHERE title1 = '普世歡藤'")[0].values[0][0], 0);
 });
+// A schedule file as EasySlides writes it (CRLF, a header, one song and one Bible passage).
+const SCHEDULE = [
+    '<?xml version="1.0" encoding="utf-8"?>',
+    '<Easyslides>',
+    '  <ListItem>',
+    '    <ListHeader>',
+    '      <FormatData>',
+    '        <ShowSongHeadings>3</ShowSongHeadings>',
+    '      </FormatData>',
+    '    </ListHeader>',
+    '    <Item>',
+    '      <ItemID>DExport_20230629-1-1.db;4;普世歡騰;</ItemID>',
+    '      <Title1>普世歡騰</Title1>',
+    '      <Folder>國語堂</Folder>',
+    '      <FormatData><FontSize1>42</FontSize1>',
+    '<FontName1>微软雅黑</FontName1></FormatData>',
+    '    </Item>',
+    '    <Item>',
+    '      <ItemID>B1;約翰福音 3:16</ItemID>',
+    '      <Title1>約翰福音 3:16</Title1>',
+    '    </Item>',
+    '  </ListItem>',
+    '</Easyslides>'
+].join('\r\n');
+
+test('a schedule file reads into songs and other entries, and writes back unchanged', () => {
+    const parsed = ES.parseSchedule(SCHEDULE);
+    assert.equal(parsed.eol, '\r\n');
+    assert.deepEqual(parsed.items.map(item => [item.kind, item.title, item.file, item.folder]), [
+        ['song', '普世歡騰', 'Export_20230629-1-1.db', '國語堂'],
+        ['other', '約翰福音 3:16', undefined, undefined]
+    ]);
+    assert.equal(ES.buildSchedule(parsed, parsed.items), SCHEDULE);
+});
+
+test('a schedule can be reordered, emptied and given new songs', () => {
+    const parsed = ES.parseSchedule(SCHEDULE);
+    const [song, verse] = parsed.items;
+    const added = { kind: 'song', file: 'b.db', folder: '台語堂', title: 'A & B <新>', formatdata: '<FontSize1>40</FontSize1>\n<X>1</X>' };
+    const xml = ES.buildSchedule(parsed, [verse, added, song]);
+    const again = ES.parseSchedule(xml);
+    assert.deepEqual(again.items.map(item => item.title), ['約翰福音 3:16', 'A & B <新>', '普世歡騰']);
+    assert.match(xml, /<ItemID>Db\.db;9;A &amp; B &lt;新&gt;;<\/ItemID>\r\n      <Title1>A &amp; B &lt;新&gt;<\/Title1>/);
+    assert.match(xml, /<FontSize1>40<\/FontSize1>\r\n<X>1<\/X>/, 'layout lines use the file\'s line ends');
+    const emptied = ES.buildSchedule(parsed, []);
+    assert.deepEqual(ES.parseSchedule(emptied).items, []);
+    assert.match(emptied, /<\/ListHeader>\r\n  <\/ListItem>\r\n<\/Easyslides>$/);
+});
+
+test('a schedule entry uses the song\'s own layout, else the common one; hidden songs are refused', () => {
+    const db = songsDb();
+    db.run("UPDATE items SET formatdata = '<FontSize1>42</FontSize1>' WHERE title1 IN ('新酒', '祂是主')");
+    db.run(`INSERT INTO items (title1, author, contents, folderno, lastmodified, formatdata) VALUES
+        ('自訂', '', 'x', 1, '2026-01-01', '<FontSize1>30</FontSize1>'), ('沒版面', '', 'x', 1, '2026-01-01', ''), ('隱藏', '', 'x', 0, '2026-01-01', '')`);
+    const database = { file: 'a.db', name: '國語堂' };
+    assert.deepEqual(ES.scheduleItem(db, database, '自訂'), { kind: 'song', file: 'a.db', folder: '國語堂', title: '自訂', formatdata: '<FontSize1>30</FontSize1>' });
+    assert.equal(ES.scheduleItem(db, database, '沒版面').formatdata, '<FontSize1>42</FontSize1>');
+    assert.throws(() => ES.scheduleItem(db, database, '隱藏'), /找不到/);
+});

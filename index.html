@@ -569,11 +569,13 @@
         .es-tags .options-divider { height: 18px; }
         .es-bar { gap: 6px; flex-wrap: wrap; border-bottom: none; border-top: 1px solid var(--border-color); padding-block: 6px; }
         .es-title {
-            flex: 1 1 60px; min-width: 0; padding: 5px 9px; border: 1px solid var(--border-color); border-radius: 6px;
+            flex: 1 1 90px; min-width: 0; padding: 5px 9px; border: 1px solid var(--border-color); border-radius: 6px;
             font: inherit; font-size: .92rem; color: var(--text-main);
         }
         .es-bar select { max-width: 7.5em; padding: 5px 8px; }
         .es-bar .btn-ghost, .es-save { padding: 6px 10px; font-size: .88rem; white-space: nowrap; }
+        .es-bar .btn-ghost { padding-inline: 6px; }
+        .es-head-btn { padding: 6px 10px; font-size: .9rem; white-space: nowrap; }
         .es-status { flex-basis: 100%; }
         .es-status:empty { display: none; }
         .es-dialog {
@@ -592,6 +594,28 @@
         .es-results button:hover, .es-results button:focus-visible { background: #f4f2ed; }
         .es-results small { color: var(--secondary); white-space: nowrap; }
 
+        .es-schedule { width: min(600px, calc(100vw - 32px)); }
+        .es-schedule .es-dialog-head { gap: 8px; }
+        .es-schedule .es-dialog-head h2 { margin-right: auto; }
+        .es-schedule-warn { margin: 0 0 8px; padding: 8px 10px; border-radius: 6px; background: #fbefe2; color: #7a4a14; font-size: .88rem; }
+        .es-schedule-list { margin: 0; padding: 0; list-style: none; counter-reset: song; max-height: 38vh; overflow: auto; }
+        .es-schedule-list li { counter-increment: song; display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; }
+        .es-schedule-list li:nth-child(odd) { background: #f8f6f1; }
+        .es-schedule-list li::before { content: counter(song) "."; width: 1.6em; color: var(--secondary); font-size: .85rem; text-align: right; }
+        .es-schedule-list .es-song { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .es-schedule-list small { color: var(--secondary); white-space: nowrap; font-size: .8rem; }
+        .es-schedule-list .is-pending .es-song { color: var(--danger); }
+        .es-schedule-list .is-warning small { color: #9a5b12; }
+        .es-schedule-list button { padding: 2px 7px; font-size: .82rem; }
+        .es-schedule-empty { color: var(--secondary); font-size: .9rem; }
+        .es-schedule-add { display: flex; gap: 6px; margin-top: 10px; }
+        .es-schedule-add input[type=search] { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--border-color); border-radius: 8px; font: inherit; }
+        .es-schedule-files { white-space: nowrap; cursor: pointer; }
+        .es-schedule-results { max-height: 22vh; }
+        .es-schedule-results:empty { display: none; }
+        .es-schedule-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+        .es-schedule-foot .copy-status { flex: 1; min-width: 0; }
+        .es-schedule.is-dropping { outline: 3px dashed var(--success); outline-offset: -6px; }
         .es-choice { width: min(640px, calc(100vw - 32px)); }
         .es-choice-pick { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; font-size: .9rem; color: var(--secondary); }
         .es-choice-pick select { flex: 1; min-width: 0; }
@@ -737,6 +761,8 @@
                     <label class="panel-title" for="outputLyrics">排版結果</label>
                     <div class="panel-actions">
                         <span class="copy-status" id="copyStatus" role="status"></span>
+                        <button id="esOpen" type="button" class="btn-ghost es-head-btn" title="從 EasySlides 開啟歌曲" hidden>開啟</button>
+                        <button id="esScheduleOpen" type="button" class="btn-ghost es-head-btn" title="排 EasySlides 的歌單（日程安排）" hidden>歌單</button>
                         <button id="copyBtn" type="button" class="btn-copy" onclick="copyToClipboard()" disabled>
                             <span class="copy-icon" aria-hidden="true"><span class="copy-icon-default">⧉</span><span class="copy-icon-success">✓</span></span>
                             複製結果
@@ -749,7 +775,6 @@
                     <input id="esTitle" class="es-title" type="text" placeholder="歌名" aria-label="EasySlides 歌名" autocomplete="off">
                     <label class="es-target" for="esDatabase">存到</label><select id="esDatabase" aria-label="存到哪一個 EasySlides 資料庫"><option value="">尚未連接</option></select>
                     <button id="esConnect" type="button" class="btn-ghost es-connect">連接 EasySlides</button>
-                    <button id="esOpen" type="button" class="btn-ghost" title="從 EasySlides 開啟歌曲" hidden>開啟…</button>
                     <button id="esSave" type="button" class="btn-dark es-save">存入 EasySlides</button>
                 </div>
             </section>
@@ -780,6 +805,26 @@
             </div>
         </form>
     </dialog>
+    <dialog id="esSchedule" class="es-dialog es-schedule" aria-labelledby="esScheduleHeading">
+        <div class="es-dialog-head">
+            <h2 id="esScheduleHeading">歌單</h2>
+            <select id="esScheduleName" aria-label="哪一份歌單"></select>
+            <button id="esScheduleClose" type="button" class="btn-ghost" aria-label="關閉">✕</button>
+        </div>
+        <p id="esScheduleWarn" class="es-schedule-warn" hidden></p>
+        <ol id="esScheduleList" class="es-schedule-list"></ol>
+        <p id="esScheduleEmpty" class="es-schedule-empty" hidden>歌單是空的。在下面搜尋歌名，或把歌曲檔案拖進這個視窗。</p>
+        <div class="es-schedule-add">
+            <input id="esScheduleSearch" type="search" placeholder="搜尋歌名或歌詞加入歌單（你／祢都找得到）" autocomplete="off" aria-label="搜尋要加入歌單的歌">
+            <label class="btn-ghost es-schedule-files">加入歌曲檔案<input id="esScheduleFiles" type="file" multiple accept=".ppt,.pptx,.doc,.docx,.txt,.md,.markdown,.lrc,.srt,.vtt" hidden></label>
+        </div>
+        <ul id="esScheduleResults" class="es-results es-schedule-results"></ul>
+        <div class="es-schedule-foot">
+            <span id="esScheduleStatus" class="copy-status" role="status" aria-live="polite"></span>
+            <button id="esScheduleClear" type="button" class="btn-ghost">清空</button>
+            <button id="esScheduleSave" type="button" class="btn-primary es-save">存入歌單</button>
+        </div>
+    </dialog>
     <dialog id="esDialog" class="es-dialog" aria-labelledby="esDialogTitle">
         <form method="dialog" class="es-dialog-head">
             <h2 id="esDialogTitle">從 EasySlides 開啟</h2>
@@ -791,18 +836,19 @@
     </dialog>
 
     <script src="vendor/fflate-0.8.2.min.js"></script>
-    <script src="lyric-formatter.js?v=20261220-8"></script>
-    <script src="pptx-importer.js?v=20261220-8"></script>
+    <script src="lyric-formatter.js?v=20261220-9"></script>
+    <script src="pptx-importer.js?v=20261220-9"></script>
     <script src="vendor/cfb-1.2.2.min.js"></script>
     <script src="ppt-importer.js"></script>
-    <script src="doc-importer.js?v=20261220-8"></script>
-    <script src="docx-importer.js?v=20261220-8"></script>
-    <script src="text-importer.js?v=20261220-8"></script>
-    <script src="song-library.js?v=20261220-8"></script>
-    <script src="song-fingerprints.js?v=20261220-8"></script>
-    <script src="slide-sections.js?v=20261220-8"></script>
-    <script src="app.js?v=20261220-8"></script>
-    <script src="easyslides-db.js?v=20261220-8"></script>
-    <script src="easyslides-panel.js?v=20261220-8"></script>
+    <script src="doc-importer.js?v=20261220-9"></script>
+    <script src="docx-importer.js?v=20261220-9"></script>
+    <script src="text-importer.js?v=20261220-9"></script>
+    <script src="song-library.js?v=20261220-9"></script>
+    <script src="song-fingerprints.js?v=20261220-9"></script>
+    <script src="slide-sections.js?v=20261220-9"></script>
+    <script src="app.js?v=20261220-9"></script>
+    <script src="easyslides-db.js?v=20261220-9"></script>
+    <script src="easyslides-panel.js?v=20261220-9"></script>
+    <script src="easyslides-schedule.js?v=20261220-9"></script>
 </body>
 </html>
